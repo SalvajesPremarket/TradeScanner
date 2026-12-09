@@ -46,7 +46,8 @@ class MomentumScanTests(unittest.TestCase):
                 29: datetime(2026, 10, 29, 4, 0, tzinfo=ET),
                 30: datetime(2026, 10, 30, 4, 0, tzinfo=ET),
             }
-            closes = [10.0 + index * 0.01 for index in range(49)]
+            closes = [10.0 for _ in range(49)]
+            closes[-1] = 10.1
             ema_before = _ema(closes[:-1], 20)[-1]
             rows = []
             for day, start in start_by_day.items():
@@ -75,7 +76,7 @@ class MomentumScanTests(unittest.TestCase):
                 "quote_time_ms": quote_time_ms,
                 "quote_price": ema_before * 1.005,
                 "current_volume": 1_000_000,
-                "prev_close": 10.0,
+                "prev_close": 9.5,
                 "rvol": rvol["rvol"],
                 "float_shares": 10_000_000,
                 "news": [],
@@ -83,15 +84,18 @@ class MomentumScanTests(unittest.TestCase):
                 "news_required": False,
                 "macd_require_positive_histogram": True,
                 "timeframe": "1m",
+                "rvol_min": 2.0,
+                "gap_min_pct": 5.0,
             })
             self.assertTrue(result["passed"], result["reasons"])
             self.assertGreater(result["metrics"]["macd_histogram"], 0)
-            self.assertGreater(result["metrics"]["apertura_sobre_ema20"], 0)
+            self.assertEqual(result["metrics"]["primera_vela_sobre_ema20"], 1)
 
     def test_premarket_uses_completed_prior_session_candles_with_live_quote(self):
         candles = []
         start = datetime(2026, 10, 29, 4, 0, tzinfo=ET)
-        closes = [10.0 + index * 0.01 for index in range(40)]
+        closes = [10.0 for _ in range(40)]
+        closes[-1] = 10.1
         for index, close in enumerate(closes):
             candles.append({
                 "candle_time_ms": int((start + timedelta(minutes=index)).timestamp() * 1000),
@@ -101,17 +105,17 @@ class MomentumScanTests(unittest.TestCase):
         ema20 = _ema(closes[:-1], 20)[-1]
         result = scan(candles, {
             "symbol": "TEST",
-            "quote_time_ms": candle_stamp(30, 4, 39),
-            "quote_price": ema20 * 1.005,
+            "quote_time_ms": candle_stamp(30, 4, 40),
+            "quote_price": 10.05,
             "current_volume": 1_000_000,
-            "prev_close": 10.0,
-            "rvol": 3.0,
+            "prev_close": 9.5,
+            "rvol": 5.0,
             "float_shares": 10_000_000,
             "news": [],
         }, {"news_required": False, "macd_require_positive_histogram": True, "timeframe": "1m"})
         self.assertTrue(result["passed"], result["reasons"])
         self.assertTrue(result["metrics"]["premarket_history_mode"])
-        self.assertGreater(result["metrics"]["apertura_sobre_ema20"], 0)
+        self.assertEqual(result["metrics"]["primera_vela_sobre_ema20"], 1)
 
     def test_regular_session_still_requires_quote_minute_candle(self):
         candles = []
@@ -128,8 +132,8 @@ class MomentumScanTests(unittest.TestCase):
             "quote_time_ms": candle_stamp(30, 9, 30),
             "quote_price": 10.5,
             "current_volume": 1_000_000,
-            "prev_close": 10.0,
-            "rvol": 3.0,
+            "prev_close": 9.5,
+            "rvol": 5.0,
             "float_shares": 10_000_000,
             "news": [],
         }, {"news_required": False})
@@ -142,7 +146,8 @@ class MomentumScanTests(unittest.TestCase):
     def test_premarket_uses_live_quote_with_completed_candles_for_ema_macd(self):
         start = datetime(2026, 10, 30, 4, 0, tzinfo=ET)
         candles = []
-        closes = [10.0 + index * 0.01 for index in range(49)]
+        closes = [10.0 for _ in range(49)]
+        closes[-1] = 10.1
         ema_before = _ema(closes[:-1], 20)[-1]
         for index, close in enumerate(closes):
             stamp = start + timedelta(minutes=index)
@@ -158,7 +163,7 @@ class MomentumScanTests(unittest.TestCase):
                 "close": candle_close,
                 "volume": 20_000,
             })
-        quote_minute = start + timedelta(minutes=48)
+        quote_minute = start + timedelta(minutes=49)
         result = scan(candles, {
             "symbol": "TEST",
             "quote_time_ms": int((quote_minute + timedelta(seconds=30)).timestamp() * 1000),
@@ -171,7 +176,7 @@ class MomentumScanTests(unittest.TestCase):
         }, {"news_required": False, "macd_require_positive_histogram": True, "timeframe": "1m"})
         self.assertEqual(result["metrics"]["timeframe"], "1m")
         self.assertGreater(result["metrics"]["macd_histogram"], 0)
-        self.assertGreater(result["metrics"]["apertura_sobre_ema20"], 0)
+        self.assertEqual(result["metrics"]["primera_vela_sobre_ema20"], 1)
         self.assertTrue(result["passed"], result["reasons"])
         self.assertFalse(any("falta la vela de 1 minuto" in reason for reason in result["reasons"]))
 
