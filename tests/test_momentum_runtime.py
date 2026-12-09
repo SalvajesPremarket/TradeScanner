@@ -52,6 +52,31 @@ def scan(df, ctx, cfg=None):
         self.assertEqual(config["float_max"], 25_000_000)
         self.assertFalse(config["news_required"])
 
+    def test_premarket_jean_long_uses_one_canonical_config_over_saved_literals(self):
+        source = '''
+from datetime import time as dtime
+CONFIG = {
+    "session_start": dtime(4, 0),
+    "session_end": dtime(16, 0),
+    "gap_min_pct": 2.0,
+    "rvol_min": 2.0,
+    "float_max": 50_000_000,
+    "volume_min": 750_000,
+    "news_max_age_hours": 24,
+}
+'''
+        config = _scan_strategy_config({"name": "PreMarketJeanLong", "source": source})
+        self.assertEqual((config["session_start"].hour, config["session_start"].minute), (4, 0))
+        self.assertEqual((config["session_end"].hour, config["session_end"].minute), (9, 30))
+        self.assertEqual(config["price_min"], 1.0)
+        self.assertEqual(config["price_max"], 20.0)
+        self.assertEqual(config["gap_min_pct"], 5.0)
+        self.assertEqual(config["volume_min"], 60_000)
+        self.assertEqual(config["rvol_min"], 5.0)
+        self.assertEqual(config["float_max"], 20_000_000)
+        self.assertEqual(config["max_first_candles"], 1)
+        self.assertEqual(config["news_max_age_hours"], 16)
+
     def test_ignores_executable_config_expressions(self):
         source = '''
 CONFIG = {"ema_fast": __import__("os").system("false"), "rvol_min": 8.0}
