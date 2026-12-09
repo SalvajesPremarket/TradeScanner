@@ -157,18 +157,24 @@ def _scan_strategy_config(strategy: dict[str, Any] | None) -> dict[str, Any]:
             valid = False
         if valid:
             parsed[key] = value
-    # Enforce the explicitly requested PreMarketJeanLong settings even when its
-    # saved strategy source still contains the older CONFIG literals.
+    # One canonical PreMarketJeanLong configuration. These values override
+    # any older literals in the saved strategy so UI/source drift cannot change it.
     if isinstance(strategy, dict) and str(strategy.get("name", "")).casefold() == "premarketjeanlong":
         parsed.update({
             "session_start": dtime(4, 0),
-            "session_end": dtime(16, 0),
-            "gap_min_pct": 2.0,
-            "rvol_min": 2.0,
-            "float_max": 50_000_000,
-            "volume_min": 750_000,
-            "ema_open_max_distance_pct": 1.0,
-            "macd_require_positive_histogram": True,
+            "session_end": dtime(9, 30),
+            "price_min": 1.0,
+            "price_max": 20.0,
+            "gap_min_pct": 5.0,
+            "volume_min": 60_000,
+            "rvol_min": 5.0,
+            "float_max": 20_000_000,
+            "max_first_candles": 1,
+            "macd_require_above_signal": False,
+            "macd_require_positive_histogram": False,
+            "news_required": True,
+            "news_max_age_hours": 16,
+            "news_require_keyword": False,
             "timeframe": "1m",
         })
     return parsed
