@@ -13,12 +13,27 @@ from typing import Any
 STRATEGY_NAME = "Momentum"
 ET = ZoneInfo("America/New_York")
 CONFIG: dict[str, Any] = {
-    "timezone": "America/New_York", "session_start": dtime(4, 0), "session_end": dtime(16, 0),
-    "price_min": 1.0, "price_max": 20.0, "gap_min_pct": 2.0,
-    "rvol_min": 2.0, "float_max": 20_000_000, "volume_min": 0, "ema_period": 20, "ema_open_max_distance_pct": 1.0,
-    "macd_fast": 12, "macd_slow": 26, "macd_signal": 9,
-    "macd_require_above_signal": False, "macd_require_positive_histogram": False, "timeframe": "1m", "news_required": True, "news_max_age_hours": 16,
-    "news_require_keyword": False, "min_bars": 35,
+    "timezone": "America/New_York",
+    "session_start": dtime(4, 0),
+    "session_end": dtime(9, 30),
+    "price_min": 1.0,
+    "price_max": 20.0,
+    "gap_min_pct": 5.0,
+    "rvol_min": 5.0,
+    "float_max": 20_000_000,
+    "volume_min": 60_000,
+    "ema_period": 20,
+    "max_first_candles": 1,
+    "macd_fast": 12,
+    "macd_slow": 26,
+    "macd_signal": 9,
+    "macd_require_above_signal": False,
+    "macd_require_positive_histogram": False,
+    "timeframe": "1m",
+    "news_required": True,
+    "news_max_age_hours": 16,
+    "news_require_keyword": False,
+    "min_bars": 35,
 }
 CATALYSTS = {
     "earnings": ("earnings", "quarter", "q1", "q2", "q3", "q4", "revenue", "eps", "guidance", "resultados", "ganancias", "trimestre"),
@@ -213,33 +228,25 @@ def scan(candles: list[dict[str, Any]] | None, ctx: dict[str, Any], cfg: dict[st
             "sin sesiones intradía comparables para calcular RVol"
             if rvol is None else f"RVol < {config['rvol_min']}x",
         )
-        # During premarket, evaluate the observed live quote against EMA20 from
-        # completed historical candles. During regular hours, preserve the original
-        # current-candle OPEN vs prior EMA20 rule.
-        if premarket_quote:
-            ema20_reference = ema20[-1]
-            reference_price = price
-            open_distance_pct = (reference_price - ema20_reference) / ema20_reference * 100
-            ema_open_ok = 0 < open_distance_pct <= float(config["ema_open_max_distance_pct"])
-            ema_reject_reason = (
-                "precio actual en o debajo de EMA20"
-                if open_distance_pct <= 0
-                else f"precio actual a más de {config['ema_open_max_distance_pct']}% sobre EMA20"
-            )
-        else:
-            ema20_reference = ema20[-2]
-            reference_price = candle_open
-            open_distance_pct = (reference_price - ema20_reference) / ema20_reference * 100
-            ema_open_ok = 0 < open_distance_pct <= float(config["ema_open_max_distance_pct"])
-            ema_reject_reason = (
-                "apertura en o debajo de EMA20"
-                if open_distance_pct <= 0
-                else f"apertura a más de {config['ema_open_max_distance_pct']}% sobre EMA20"
-            )
-        checks["apertura_sobre_ema20"] = (
-            ema_open_ok,
-            round(open_distance_pct, 4),
-            ema_reject_reason,
+        # The latest completed 1-minute candle must be the first candle
+        # closing above EMA20 after the previous candle was at/below EMA20.
+        # A second consecutive candle above EMA20 is already too late.
+        above_ema20 = [close > ema_value for close, ema_value in zip(closes, ema20)]
+        streak = 0
+        for is_above in reversed(above_ema20):
+            if not is_above:
+                break
+            streak += 1
+        first_candle_above = (
+            len(above_ema20) >= 2
+            and streak == int(config.get("max_first_candles", 1))
+            and not above_ema20[-2]
+        )
+        checks["primera_vela_sobre_ema20"] = (
+            first_candle_above,
+            streak,
+            "la última vela no es la primera vela cerrando por encima de EMA20"
+            if not first_candle_above else "",
         )
         macd = macd_line[-1]
         macd_histogram = macd - macd_signal[-1]
