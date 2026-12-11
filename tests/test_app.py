@@ -236,6 +236,27 @@ class AppEntrypointTests(unittest.TestCase):
         self.assertIsNone(result["results"][2]["premarket_volume"])
 
 
+    def test_fast_radar_returns_saved_quotes_without_waiting_for_candle_enrichment(self):
+        rows = [
+            {"symbol": "AAA", "price": 4.25, "quote_is_fresh": True, "float_shares": 123456},
+            {"symbol": "BBB", "price": 8.10, "quote_is_fresh": True, "float_shares": 654321},
+        ]
+        with patch("app.SnapshotStore") as store_class, patch("app.CandleStore") as candle_class, patch(
+            "app.active_strategy", return_value=None
+        ), patch("app.apply_cached_float") as apply_float:
+            store = store_class.return_value
+            store.latest.return_value = rows
+            store.path = "unused-test-db"
+            result = app_module.snapshots_latest(limit=100, timeframe="1m", fast=True)
+
+        apply_float.assert_called_once_with(rows, store)
+        candle_class.assert_not_called()
+        self.assertTrue(result["fast"])
+        self.assertEqual([row["symbol"] for row in result["results"]], ["AAA", "BBB"])
+        self.assertIsNone(result["results"][0]["rvol"])
+        self.assertIsNone(result["results"][0]["ema20"])
+        self.assertEqual(result["candidate_rows_enriched"], 0)
+
     def test_snapshots_latest_applies_cached_float_to_rows(self):
         rows = [{"symbol": "AAPL", "float_shares": None, "quote_is_fresh": True}]
         def apply_float(cached_rows, store):
