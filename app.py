@@ -788,7 +788,7 @@ def candles_status(
                 "candles": candle_store.latest(normalized, limit),
                 "rvol": candle_store.rvol(normalized),
             }
-        from tradescanner.candles import normalize_price_history
+        logger.info("Manual chart history started symbol=%s timeframe=%s limit=%s", normalized, timeframe, limit)
         payload = get_chart_history(normalized, timeframe)
         candles = normalize_price_history(normalized, payload)
         if timeframe == "1h":
@@ -805,19 +805,32 @@ def candles_status(
                     current["volume"] += candle["volume"]
             candles = list(hourly.values())
         candles = candles[-limit:]
+        saved_count = candle_store.save(candles) if candles else 0
+        source = "schwab_live_history"
+        # The background historical collector stores one-minute candles. If Schwab
+        # returns an empty live 1m response, use only matching stored 1m candles.
+        if not candles and timeframe == "1m":
+            candles = candle_store.latest(normalized, limit)
+            source = "stored_fallback" if candles else "schwab_live_history"
+        logger.info(
+            "Manual chart history finished symbol=%s timeframe=%s candles_received=%s candles_saved=%s source=%s",
+            normalized, timeframe, len(candles), saved_count, source,
+        )
         labels = {"1m":"1 minuto","5m":"5 minutos","15m":"15 minutos","30m":"30 minutos","1h":"1 hora","day":"1D · Diaria","week":"1W · Semanal"}
         return {
             "symbol": normalized,
             "provider": "Schwab",
             "timeframe": timeframe,
             "timeframe_label": labels[timeframe],
-            "source": "schwab_live_history",
+            "source": source,
             "candles": candles,
             "rvol": candle_store.rvol(normalized),
         }
     except (SchwabAPIError, SchwabConfigurationError) as exc:
+        logger.warning("Manual chart history failed symbol=%s timeframe=%s error_type=%s", normalized, timeframe, type(exc).__name__)
         raise HTTPException(status_code=503, detail=str(exc)) from None
-    except (OSError, RuntimeError, ValueError) + DB_ERRORS:
+    except (OSError, RuntimeError, ValueError) + DB_ERRORS as exc:
+        logger.exception("Manual chart history storage/normalization failed symbol=%s timeframe=%s error_type=%s", normalized, timeframe, type(exc).__name__)
         raise HTTPException(status_code=503, detail="Candle storage or price history is unavailable.") from None
 
 
