@@ -22,8 +22,14 @@ QUOTE_FUTURE_TOLERANCE_SECONDS = 30
 
 # Legacy quote_latest rows can remain visible briefly after universe exclusions.
 _NON_COMMON_DESCRIPTION_RE = re.compile(
-    r"\b(?:WARRANTS?|UNITS?|RIGHTS?|PREFERRED|PREFERENCE|DEPOSITARY|"
-    r"DEBENTURES?|NOTES?|BONDS?|CONVERTIBLE)\b",
+    r"\\b(?:WARRANTS?|UNITS?|RIGHTS?|DEBENTURES?|BONDS?|CONVERTIBLE|"
+    r"SUBSCRIPTION\\s+RECEIPTS?)\\b|"
+    r"\\bPREFERRED(?:\\s+(?:STOCK|SHARES?))?\\s*$|"
+    r"\\bSERIES\\s+[A-Z0-9]+\\s+PREFERRED\\b|"
+    r"\\bPREFERENCE\\s+SHARES?\\b|"
+    r"\\bDEPOSITARY\\s+SHARES?\\b|"
+    r"\\b(?:SENIOR|SUBORDINATED|SECURED|UNSECURED)\\s+NOTES?\\b|"
+    r"\\bNOTES?\\s+(?:DUE|MATURING)\\b",
     re.IGNORECASE,
 )
 
