@@ -292,3 +292,25 @@ def collect_snapshots(
         "received_count": len(all_rows),
         "snapshots_saved": saved,
     }
+
+
+def select_radar_candidates(rows: list[dict[str, Any]], limit: int = 500) -> list[dict[str, Any]]:
+    """Choose a broad current-quote pool before expensive indicator enrichment."""
+    def number(row: dict[str, Any], key: str) -> float:
+        value = row.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+            return float("-inf")
+        return float(value)
+
+    ordered = sorted(
+        rows,
+        key=lambda row: (
+            row.get("quote_is_fresh") is True,
+            number(row, "float_shares") > 0,
+            number(row, "change_pct"),
+            number(row, "volume"),
+            number(row, "gap_pct"),
+        ),
+        reverse=True,
+    )
+    return ordered[:max(1, min(int(limit), 1000))]
