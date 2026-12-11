@@ -13,6 +13,10 @@ class UniverseTests(unittest.TestCase):
             "Y|BAD!|Invalid symbol|Q|Q|N|100|N|N||BAD!|N\n"
             "Y|TEST|Test Issue|Q|Q|N|100|Y|N||TEST|N\n"
             "Y|AAPL|Duplicate|Q|Q|N|100|N|N||AAPL|N\n"
+            "Y|HVMCU|Example Holdings Units|Q|Q|N|100|N|N||HVMCU|N\n"
+            "Y|HVMCW|Example Holdings Warrants|Q|Q|N|100|N|N||HVMCW|N\n"
+            "Y|PREF|Example 6.25% Series A Preferred|Q|Q|N|100|N|N||PREF|N\n"
+            "Y|AADR|Example Depositary Shares|Q|Q|N|100|N|N||AADR|N\n"
             "File Creation Time: 101720261100|||||||||||\n"
         )
         result = parse_symbol_directory(content)
