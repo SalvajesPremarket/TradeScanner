@@ -993,15 +993,11 @@
         messageNode.textContent = "No se pudo consultar el estado del motor; se intentará cargar el radar de todas formas.";
       }
 
-      // Keep the radar request small: the endpoint enriches each row with candle-derived indicators.
-      // A compact batch avoids leaving the UI stuck while PostgreSQL serves per-symbol history.
+      // The API loads the current quote universe, ranks a bounded broad pool and
+      // enriches it before the UI applies filters and displays its top ten.
       try {
         const selectedTimeframe = document.getElementById("scanner-timeframe").value;
-        // The radar renders ten rows. Keep the API batch aligned with the visible
-        // page: each fresh row may require candle-derived RVOL/volume/EMA/MACD work.
-        // Asking for 100 caused unnecessary per-symbol database reads before any
-        // result could be painted, leaving the table apparently empty.
-        const snapshotsResponse = await fetch("/api/snapshots/latest?limit=10&timeframe=" + encodeURIComponent(selectedTimeframe), {cache:"no-store"});
+        const snapshotsResponse = await fetch("/api/snapshots/latest?limit=10000&timeframe=" + encodeURIComponent(selectedTimeframe), {cache:"no-store"});
         if (!snapshotsResponse.ok) {
           const failureBody = await snapshotsResponse.text().catch(() => "");
           throw new Error("snapshots_http_" + snapshotsResponse.status + (failureBody ? ": " + failureBody.slice(0, 180) : ""));
