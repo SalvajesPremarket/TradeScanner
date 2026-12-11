@@ -800,6 +800,14 @@
         tickerButton.title = "Abrir " + item.symbol + " en el gráfico integrado";
         tickerButton.setAttribute("aria-label", "Cargar " + item.symbol + " en el gráfico");
         tickerCell.appendChild(tickerButton);
+        const tickerNews = scannerNewsBySymbol.get(String(item.symbol || "").toUpperCase()) || [];
+        if (tickerNews.length) {
+          const flame = document.createElement("button");
+          flame.type = "button"; flame.className = "news-flame"; flame.textContent = "🔥";
+          flame.title = tickerNews.length + " noticia(s) reciente(s) · tocar para leer";
+          flame.addEventListener("click", event => { event.stopPropagation(); showScannerNews(item.symbol, tickerNews); });
+          tickerCell.appendChild(flame);
+        }
         tr.appendChild(tickerCell);
         if (!quoteFresh) tickerCell.title = "Cotización guardada no confirmada como actual. Se muestra como referencia, no como precio en tiempo real.";
         if (details.zone === "bearish") {
