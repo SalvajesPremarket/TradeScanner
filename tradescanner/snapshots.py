@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -18,6 +19,13 @@ DEFAULT_DB_PATH = Path(os.getenv("TRADESCANNER_DB_PATH", "data/tradescanner.sqli
 BATCH_SIZE = 100
 QUOTE_FRESHNESS_SECONDS = 300
 QUOTE_FUTURE_TOLERANCE_SECONDS = 30
+
+# Legacy quote_latest rows can remain visible briefly after universe exclusions.
+_NON_COMMON_DESCRIPTION_RE = re.compile(
+    r"\b(?:WARRANTS?|UNITS?|RIGHTS?|PREFERRED|PREFERENCE|DEPOSITARY|"
+    r"DEBENTURES?|NOTES?|BONDS?|CONVERTIBLE)\b",
+    re.IGNORECASE,
+)
 
 
 def _refresh_quote_freshness(row: dict[str, Any]) -> dict[str, Any]:
@@ -296,6 +304,14 @@ def collect_snapshots(
 
 def select_radar_candidates(rows: list[dict[str, Any]], limit: int = 500) -> list[dict[str, Any]]:
     """Choose a broad current-quote pool before expensive indicator enrichment."""
+    rows = [
+        row for row in rows
+        if not (
+            isinstance(row.get("company"), str)
+            and _NON_COMMON_DESCRIPTION_RE.search(row["company"])
+        )
+    ]
+
     def number(row: dict[str, Any], key: str) -> float:
         value = row.get(key)
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
