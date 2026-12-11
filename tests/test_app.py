@@ -300,7 +300,7 @@ class AppEntrypointTests(unittest.TestCase):
         self.assertGreaterEqual(fast_request, 0)
         self.assertGreater(enrichment_request, fast_request)
         self.assertIn("scannerEnrichmentInFlight", html)
-        self.assertIn("Limit concurrent Schwab history downloads", (app_module.ROOT / "tradescanner" / "engine.py").read_text(encoding="utf-8"))
+        self.assertIn("_HISTORY_MAX_INFLIGHT = 4", (app_module.ROOT / "tradescanner" / "engine.py").read_text(encoding="utf-8"))
 
     def test_radar_defaults_to_one_to_twenty_dollars_and_never_shows_out_of_filter_reference_rows(self):
         html = (app_module.ROOT / "index.html").read_text(encoding="utf-8")
