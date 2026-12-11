@@ -1485,7 +1485,7 @@
       document.getElementById("integrated-chart").scrollIntoView({behavior:"smooth",block:"start"});
       chartRows = [];
       startChartQuoteUpdates(symbol);
-      void runMarketCalculator();
+      // The market-direction calculator was removed; chart loading must not call its deleted function.
       try {
         const payload = await readJson(await fetch("/api/candles/" + encodeURIComponent(symbol) + "?limit=" + limit + "&timeframe=" + encodeURIComponent(timeframe),{cache:"no-store"}));
         chartRows = payload.candles || [];
