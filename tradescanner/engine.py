@@ -1151,7 +1151,7 @@ def run_scan_cycle(
                             if row["symbol"] not in _history_inflight_symbols
                             and now_monotonic - _history_last_attempt_at.get(row["symbol"], 0.0)
                             >= _HISTORY_REFRESH_INTERVAL_SECONDS
-                        [:_HISTORY_MAX_INFLIGHT]
+                        ][:_HISTORY_MAX_INFLIGHT]
                 else:
                     candidates = ordered_candidates[:12]
                 candle_state["history_candidates_eligible"] = len(missing_history)
