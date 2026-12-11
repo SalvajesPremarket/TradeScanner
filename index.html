@@ -931,9 +931,10 @@
         if (!details.length && state.status === "waiting_for_credentials") details.push("Configurar credenciales seguras de Schwab en el servicio.");
         if (!details.length) details.push("Esperando el primer ciclo automático.");
       } catch (_) {
+        // Engine health and radar data are independent. A temporary engine-status
+        // failure must never prevent the UI from loading snapshots from storage.
         statusNode.textContent = "Estado del motor no disponible";
-        messageNode.textContent = "No se pudo consultar el motor. Schwab puede seguir conectado; se reintentará automáticamente.";
-        return;
+        messageNode.textContent = "No se pudo consultar el estado del motor; se intentará cargar el radar de todas formas.";
       }
 
       // Keep the radar request small: the endpoint enriches each row with candle-derived indicators.
