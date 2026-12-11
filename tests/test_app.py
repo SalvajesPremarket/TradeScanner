@@ -310,8 +310,8 @@ class AppEntrypointTests(unittest.TestCase):
             'function drawCandles(candles, liveQuote = null)',
             'fetch("/api/quote/"',
             'setInterval(() => void refreshChartQuote(symbol, sequence), 2000)',
-            'id="chart-live-price"',
-            'event.target.closest(".chart-ticker-link")',
+            'chartLiveQuote = quote',
+            'event.target.closest("tr[data-chart-symbol]")',
         ]
         for fragment in required:
             with self.subTest(fragment=fragment):
@@ -343,7 +343,7 @@ class AppEntrypointTests(unittest.TestCase):
         }
         with patch("app.SnapshotStore") as store_class, patch("app.CandleStore") as candle_class, patch(
             "app.get_chart_history", return_value={"candles": [candle]}
-        ), patch("tradescanner.candles.normalize_price_history", return_value=[candle]):
+        ), patch("app.normalize_price_history", return_value=[candle]):
             store_class.return_value.path = "unused-test-db"
             candle_class.return_value.rvol.return_value = {"rvol": None, "sessions_used": 0}
             result = app_module.candles_status("AAPL", limit=100, timeframe="30m")
