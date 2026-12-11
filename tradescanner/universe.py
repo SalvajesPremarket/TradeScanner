@@ -10,6 +10,10 @@ from typing import Any
 
 SYMBOL_DIRECTORY_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt"
 _SYMBOL_RE = re.compile(r"^[A-Z][A-Z0-9.-]{0,14}$")
+_NON_COMMON_SECURITY_RE = re.compile(
+    r"\\b(?:WARRANTS?|UNITS?|RIGHTS?|PREFERRED|PREFERENCE|DEPOSITARY|DEBENTURES?|NOTES?|CONVERTIBLE)\\b|\\bSERIES\\s+[A-Z0-9-]+\\b",
+    re.IGNORECASE,
+)
 
 
 class UniverseUnavailableError(RuntimeError):
@@ -40,10 +44,12 @@ def parse_symbol_directory(content: str) -> dict[str, Any]:
             continue
         if len(fields) < 11 or fields[0].strip().upper() != "Y":
             continue
-        # This scanner universe is for individual equities, not ETFs.
+        # Keep ordinary equities; omit ETFs, test issues and non-common instruments.
         if fields[5].strip().upper() == "Y":
             continue
         if fields[7].strip().upper() != "N":
+            continue
+        if _NON_COMMON_SECURITY_RE.search(fields[2].strip()):
             continue
 
         # The NASDAQ Symbol column is the directory's feed-oriented symbol;
