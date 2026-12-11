@@ -11,7 +11,7 @@ from typing import Any
 SYMBOL_DIRECTORY_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt"
 _SYMBOL_RE = re.compile(r"^[A-Z][A-Z0-9.-]{0,14}$")
 _NON_COMMON_SECURITY_RE = re.compile(
-    r"\\b(?:WARRANTS?|UNITS?|RIGHTS?|PREFERRED|PREFERENCE|DEPOSITARY|DEBENTURES?|NOTES?|CONVERTIBLE)\\b|\\bSERIES\\s+[A-Z0-9-]+\\b",
+    r"\b(?:WARRANTS?|UNITS?|RIGHTS?|PREFERRED|PREFERENCE|DEPOSITARY|DEBENTURES?|NOTES?|CONVERTIBLE)\b|\bSERIES\s+[A-Z0-9-]+\b",
     re.IGNORECASE,
 )
 
