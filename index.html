@@ -140,9 +140,19 @@
     .chart-live-state{font-size:10px;font-weight:800;letter-spacing:.7px;color:#ffd479}
     .chart-live-state.is-live{color:#35e6b1}
 
-    /* Área interior del gráfico: blanco hueso; la tabla OHLC conserva el tema general. */
-    #integrated-chart #chart-svg{background:#07111b!important;border-color:#294050!important}
-    #integrated-chart #chart-svg text{fill:#9aafbf}
+    /* Gráfico claro estilo TC2000: el resto de TradeScanner conserva su tema. */
+    #integrated-chart{background:#fff!important;border-color:#d8e0e8!important}
+    #integrated-chart .panel-head{background:#f3f6f9;border-bottom:1px solid #d8e0e8}
+    #integrated-chart .panel-head h2{color:#243447}
+    #integrated-chart .panel-head .muted{color:#718096}
+    #integrated-chart .tab-body{background:#fff;color:#34495e}
+    #integrated-chart #emu-controls{background:#f7f9fb!important;border-color:#d8e0e8!important;color:#34495e!important}
+    #integrated-chart #emu-controls strong{color:#176b69!important}
+    #integrated-chart #chart-svg{background:#fff!important;border-color:#d8e0e8!important}
+    #integrated-chart #chart-svg text{fill:#4b5967!important}
+    #integrated-chart #chart-message{color:#64748b}
+    #integrated-chart #chart-zoom-controls{color:#526170}
+    #integrated-chart #chart-zoom-controls strong,#integrated-chart #chart-zoom-help{color:#526170!important}
 
     #auth-form input{background:#071522!important;color:#e0f2fc!important;border-color:#28465a!important}
     #auth-form label{color:#a8c4d4}
@@ -241,12 +251,12 @@
         </table>
       </div>
       <footer>Los filtros no generan ni completan datos faltantes. RVOL y FLOAT solo filtran filas cuando hay valores reales almacenados.</footer>
-    <section id="integrated-chart" aria-label="Gráficos y velas reales de Schwab" style="margin-top:18px;border:1px solid #244256;border-radius:11px;background:linear-gradient(155deg,#0b1b29,#08131f);overflow:hidden">
+    <section id="integrated-chart" aria-label="Gráficos y velas reales de Schwab" style="margin-top:18px;border:1px solid #d8e0e8;border-radius:11px;background:#fff;overflow:hidden">
       <div class="panel-head"><h2>GRÁFICOS · VELAS REALES DE SCHWAB</h2><span class="muted">Indicadores técnicos</span></div>
       <div class="tab-body">
         <form id="chart-form" class="tools"><label class="field" style="min-width:150px;flex:1">Ticker<input id="chart-symbol" maxlength="15" value="AAPL" required></label><label class="field" style="width:150px">Timeframe<select id="chart-timeframe"><option value="1m">1 minuto</option><option value="5m">5 minutos</option><option value="15m">15 minutos</option><option value="30m">30 minutos</option><option value="1h">1 hora</option><option value="day">1D · Día</option><option value="week">1W · Semana</option></select></label><label class="field" style="width:130px">N.º de velas<input id="chart-limit" type="number" min="10" step="1" value="500" inputmode="numeric"></label><button class="action" type="submit">Cargar velas</button></form>
         
-        <div id="emu-controls" style="display:flex;flex-wrap:wrap;gap:8px 13px;align-items:center;padding:10px 12px;margin:0 0 10px;border:1px solid #24465b;border-radius:8px;background:#0a1b29;color:#c9deea;font-size:11px">
+        <div id="emu-controls" style="display:flex;flex-wrap:wrap;gap:8px 13px;align-items:center;padding:10px 12px;margin:0 0 10px;border:1px solid #d8e0e8;border-radius:8px;background:#f7f9fb;color:#34495e;font-size:11px">
           <strong style="color:#7fe4db">ESTUDIOS TRADESCANNER</strong>
           <label><input type="checkbox" data-emu-toggle="bb" checked> Bollinger</label>
           <label><input type="checkbox" data-emu-toggle="ema200" checked> EMA200</label>
@@ -267,13 +277,13 @@
 
         <div id="chart-message" class="tab-message">El gráfico mostrará únicamente velas que estén guardadas. No se inventarán precios.</div>
         <div class="tools" id="chart-zoom-controls" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0">
-          <strong style="font-size:12px;color:#9bb2c1">AMPLIAR GRÁFICO</strong>
+          <strong style="font-size:12px;color:#526170">AMPLIAR GRÁFICO</strong>
           <button class="action" type="button" id="chart-zoom-x-in">Horizontal +</button><button class="action" type="button" id="chart-zoom-x-out">Horizontal −</button>
           <button class="action" type="button" id="chart-zoom-y-in">Vertical +</button><button class="action" type="button" id="chart-zoom-y-out">Vertical −</button>
           <button class="action" type="button" id="chart-zoom-reset">Restablecer</button>
-          <span id="chart-zoom-help" style="font-size:11px;color:#9bb2c1">Arrastra el gráfico para desplazarte.</span>
+          <span id="chart-zoom-help" style="font-size:11px;color:#526170">Arrastra el gráfico para desplazarte.</span>
         </div>
-        <svg id="chart-svg" viewBox="0 0 1000 500" width="100%" role="img" aria-label="Gráfico de velas de Schwab; usa los controles para ampliar y arrastra para desplazarte" style="display:block;min-height:260px;border:1px solid #24465b;background:#eef2f5;margin-bottom:14px;touch-action:none;cursor:grab"><text x="500" y="160" text-anchor="middle" fill="#718096" font-size="14">Carga velas guardadas para mostrar el gráfico</text></svg>      </div>
+        <svg id="chart-svg" viewBox="0 0 1000 500" width="100%" role="img" aria-label="Gráfico de velas de Schwab; usa los controles para ampliar y arrastra para desplazarte" style="display:block;min-height:260px;border:1px solid #d8e0e8;background:#fff;margin-bottom:14px;touch-action:none;cursor:grab"><text x="500" y="160" text-anchor="middle" fill="#718096" font-size="14">Carga velas guardadas para mostrar el gráfico</text></svg>      </div>
     </section>
 
 
@@ -1273,27 +1283,27 @@
       const out={e3,e9,e20,e50,e200,bbTop,bbBot,sar,bbC1:[],bbC2:[],dC1:[],dC2:[],fC1:[],fC2:[],fC3:[],vC:[],nC1:[],nC2:[],tC1:[],tC2:[],sarC:[],kColor:[],cross:[],tp1:[],tp2:[],sd};
       for(let i=0;i<n;i++){
         const ready=Number.isFinite(e3[i])&&Number.isFinite(e9[i])&&Number.isFinite(e20[i])&&Number.isFinite(sd[i]);
-        const pushDefaults=()=>{out.bbC1.push("#000000");out.bbC2.push("#000000");out.dC1.push("#008000");out.dC2.push("#FFFF00");out.fC1.push("#C0C000");out.fC2.push("#400000");out.fC3.push("#000000");out.vC.push("#006400");out.nC1.push("#C00000");out.nC2.push("#C00000");out.tC1.push("#008000");out.tC2.push("#008000");out.sarC.push("#008000");out.kColor.push(open[i]>close[i]?"#800000":"#006400");out.cross.push(null);out.tp1.push(null);out.tp2.push(null);};
+        const pushDefaults=()=>{out.bbC1.push("#000000");out.bbC2.push("#000000");out.dC1.push("#008000");out.dC2.push("#B38B00");out.fC1.push("#C0C000");out.fC2.push("#400000");out.fC3.push("#000000");out.vC.push("#006400");out.nC1.push("#C00000");out.nC2.push("#C00000");out.tC1.push("#008000");out.tC2.push("#008000");out.sarC.push("#008000");out.kColor.push(open[i]>close[i]?"#800000":"#006400");out.cross.push(null);out.tp1.push(null);out.tp2.push(null);};
         if(!ready){pushDefaults();continue;}
         const last=settings.lastPriority,nested=settings.nested,base9=settings.ema9Base;
         const bbCenter=settings.classicBB?sma20[i]:e20[i],bbUpperCond=Number.isFinite(bbCenter)?bbCenter+2*sd[i]:null,bbLowerCond=Number.isFinite(bbCenter)?bbCenter-2*sd[i]:null;
         const bbAbove=Number.isFinite(bbUpperCond)&&e2[i]>=bbUpperCond,bbBelow=Number.isFinite(bbLowerCond)&&e2[i]<=bbLowerCond;
         const bbBreak=emuRecent(xCloseBBTop,i,2)||emuRecent(xCloseBBBot,i,2),bbCol1=last?(bbBelow?2:bbAbove?1:0):(bbAbove?1:bbBelow?2:0),bbCol2=last?(bbBreak?3:bbBelow?2:bbAbove?1:0):(bbAbove?1:bbBelow?2:bbBreak?3:0);
-        out.bbC1.push(bbCol1===1?"#008000":bbCol1===2?"#FF0000":"#000000");out.bbC2.push(bbCol2===1?"#008000":bbCol2===2?"#FF0000":bbCol2===3?"#FFFF00":"#000000");
+        out.bbC1.push(bbCol1===1?"#008000":bbCol1===2?"#FF0000":"#000000");out.bbC2.push(bbCol2===1?"#008000":bbCol2===2?"#FF0000":bbCol2===3?"#B38B00":"#000000");
         const dMedias=xE50M200Dn[i]||emuRecent(xE50M150Dn,i,5)||emuRecent(xE50M200Up,i,3)||emuRecent(xE50M150Up,i,5),dPrecio=emuRecent(xCloseE200,i,2),dCol=last?(dPrecio?2:dMedias?1:0):(dMedias?1:dPrecio?2:0);
-        out.dC1.push(dCol===1?"#008000":dCol===2?"#FF0000":"#FFFF00");out.dC2.push(dPrecio?"#FF0000":"#FFFF00");
+        out.dC1.push(dCol===1?"#008000":dCol===2?"#FF0000":"#B38B00");out.dC2.push(dPrecio?"#FF0000":"#B38B00");
         const fPrecio=emuRecent(xCloseE50,i,2),fMedias=emuRecent(xE50M200,i,2)||emuRecent(xE9M50,i,2)||emuRecent(xE50M150,i,5)||emuRecent(xE20M50,i,3),fCol=last?(fPrecio?2:fMedias?1:0):(fMedias?1:fPrecio?2:0);
-        out.fC1.push(fPrecio?"#C0C000":"#FF0000");out.fC2.push(fCol===1?"#FF0000":fCol===2?"#FFFFFF":"#400000");out.fC3.push(fMedias||fPrecio?"#FFFF00":"#000000");
+        out.fC1.push(fPrecio?"#C0C000":"#FF0000");out.fC2.push(fCol===1?"#FF0000":fCol===2?"#334155":"#400000");out.fC3.push(fMedias||fPrecio?"#B38B00":"#000000");
         const vUp=emuRecent(crossUp(e20,nested?m200de20:e200),i,6)||emuRecent(crossUp(e20,nested?m50de20:e50),i,3),vDown=emuRecent(crossDown(e20,nested?m50de20:e50),i,3)||emuRecent(crossDown(e20,nested?m170de20:e170),i,6)||emuRecent(crossDown(e20,nested?m200de20:e200),i,6),vCol=last?(vDown?2:vUp?1:0):(vUp?1:vDown?2:0);
         out.vC.push(vCol===1?"#00FF00":vCol===2?"#FF0000":"#006400");
         const nM20=base9?m20de9:e20,nM50=base9?m50de9:e50,nS1=emuRecent(crossDown(e9,nM50),i,5)||crossUp(e9,nM50)[i],nS2=emuRecent(crossAny(e9,nM20),i,3),nS3=crossUp(e3,e9)[i],nS4=emuRecent(crossDown(e3,e9),i,2),nS5=e3[i]<1.0033*e9[i],nColS=last?(nS5?1:nS4?2:nS3?2:nS2?2:nS1?1:0):(nS1?1:nS2?2:nS3?2:nS4?2:nS5?1:0);
         out.nC1.push(nColS===1?"#FF0000":nColS===2?"#960000":"#C00000");
         const nP1=emuRecent(xE9M50,i,2),nP2=emuRecent(xE9M20,i,2)||emuRecent(xE3E9,i,3),nColP=last?(nP2?2:nP1?1:0):(nP1?1:nP2?2:0);
-        out.nC2.push(nColP===1?"#FF0000":nColP===2?"#FFFF00":"#C00000");
+        out.nC2.push(nColP===1?"#FF0000":nColP===2?"#B38B00":"#C00000");
         const tUpBot=xE3BBBot[i],tDnTop=xE3BBTop[i],tOutside=e3[i]>bbTop[i]||e3[i]<bbBot[i],tFalling=i>0&&e3[i-1]>e3[i],tS2=emuRecent(xE3BBTop,i,2),tColS=last?(tFalling?2:tOutside?3:tS2?2:tUpBot?1:0):(tUpBot?1:tS2?2:tOutside?3:tFalling?2:0);
         out.tC1.push(tColS===1?"#00FF00":tColS===2?"#FF0000":tColS===3?"#0000FF":"#008000");
         const tP1=emuRecent(xE3E9,i,2)||tS2||tUpBot,tP4=e3[i]>bbTop[i]||tUpBot,tP5=e3[i]<bbBot[i]||tS2,tColP=last?(tP5?2:tP4?3:tP1?1:0):(tP1?1:tP4?3:tP5?2:0);
-        out.tC2.push(tColP===1?"#FFFF00":tColP===2?"#FF0000":tColP===3?"#00FF00":"#008000");
+        out.tC2.push(tColP===1?"#B38B00":tColP===2?"#FF0000":tColP===3?"#00FF00":"#008000");
         const sarBear=Number.isFinite(sar[i])&&close[i]<sar[i],sarCond1=(sar[i]<e20[i]&&sarBear)||(sarBear&&xSarE23[i]),sarCond3=sarBear&&sar[i]<e9[i],sarCol=last?(sarCond3?1:sarBear?2:sarCond1?1:0):(sarCond1?1:sarBear?2:0);
         out.sarC.push(sarCol===1?"#FFA500":sarCol===2?"#FF0000":"#008000");
         const kBull=open[i]<close[i],kBear=open[i]>close[i],kE9m1=e9[i]-.01*e9[i],kBetween=(e3[i]<close[i]&&e3[i]>e9[i])||(e3[i]>close[i]&&e3[i]<e9[i]);
@@ -1338,32 +1348,32 @@
       const svg=document.getElementById("chart-svg"),ns="http://www.w3.org/2000/svg",settings=emuSettings();
       svg.replaceChildren();
       const add=(tag,attrs,textValue)=>{const el=document.createElementNS(ns,tag);for(const [key,value] of Object.entries(attrs||{}))if(value!=null)el.setAttribute(key,String(value));if(textValue!=null)el.textContent=textValue;svg.appendChild(el);return el;};
-      const label=(x,y,text,anchor="start",fill="#8ea3b5")=>add("text",{x,y,"text-anchor":anchor,fill,"font-size":10,"font-family":"Arial"},text);
-      if(!candles.length){add("text",{x:500,y:245,"text-anchor":"middle",fill:"#526170","font-size":14},"No hay velas reales guardadas para graficar");return;}
+      const label=(x,y,text,anchor="start",fill="#536170")=>add("text",{x,y,"text-anchor":anchor,fill,"font-size":10,"font-family":"Arial"},text);
+      if(!candles.length){add("text",{x:500,y:245,"text-anchor":"middle",fill:"#667085","font-size":14},"No hay velas reales guardadas para graficar");return;}
       const valid=candles.filter(c=>[c.open,c.high,c.low,c.close].every(v=>Number.isFinite(Number(v))));
-      if(!valid.length){add("text",{x:500,y:245,"text-anchor":"middle",fill:"#526170","font-size":14},"Las velas no contienen OHLC válido");return;}
+      if(!valid.length){add("text",{x:500,y:245,"text-anchor":"middle",fill:"#667085","font-size":14},"Las velas no contienen OHLC válido");return;}
       const ind=emuColorSeries(valid,settings),volumes=valid.map(c=>Math.max(0,Number(c.volume)||0)),closes=valid.map(c=>Number(c.close)),macdFast=emuEma(closes,12),macdSlow=emuEma(closes,26),macdLine=macdFast.map((v,i)=>Number.isFinite(v)&&Number.isFinite(macdSlow[i])?v-macdSlow[i]:null),macdSignal=emuEma(macdLine,9),macdHist=macdLine.map((v,i)=>Number.isFinite(v)&&Number.isFinite(macdSignal[i])?v-macdSignal[i]:null);
       const left=65,right=910,step=(right-left)/valid.length,xAt=i=>left+step*(i+.5),priceTop=24,priceBottom=320,macdTop=342,macdBottom=405,volTop=430,volBottom=480;
       const livePrice=liveQuote&&Number.isFinite(Number(liveQuote.price))&&Number(liveQuote.price)>0?Number(liveQuote.price):null;
       const overlays=[ind.e3,ind.e9,ind.e20,ind.e50,ind.e200,ind.bbTop,ind.bbBot,ind.sar,ind.tp1,ind.tp2].flat().filter(Number.isFinite);
       const min=Math.min(...allPrice),max=Math.max(...allPrice),span=max-min||1,yPrice=v=>priceBottom-(v-min)/span*(priceBottom-priceTop);
-      for(let k=0;k<=5;k++){const y=priceTop+k*(priceBottom-priceTop)/5,val=max-k*span/5;add("line",{x1:left,y1:y,x2:right,y2:y,stroke:"#233746","stroke-width":.7});label(right+9,y+3,val.toFixed(2),"start");}
-      add("line",{x1:right,y1:priceTop,x2:right,y2:priceBottom,stroke:"#496071","stroke-width":.8});
+      for(let k=0;k<=5;k++){const y=priceTop+k*(priceBottom-priceTop)/5,val=max-k*span/5;add("line",{x1:left,y1:y,x2:right,y2:y,stroke:"#e2e7ec","stroke-width":.7});label(right+9,y+3,val.toFixed(2),"start");}
+      add("line",{x1:right,y1:priceTop,x2:right,y2:priceBottom,stroke:"#aab4bf","stroke-width":.8});
       const bw=Math.max(1,Math.min(8,step*.48));
       if(settings.cross)ind.cross.forEach((color,i)=>{if(color)add("rect",{x:left+i*step,y:priceTop,width:step,height:priceBottom-priceTop,fill:color,opacity:.62});});
       valid.forEach((c,i)=>{const x=xAt(i),o=yPrice(Number(c.open)),cl=yPrice(Number(c.close)),hh=yPrice(Number(c.high)),ll=yPrice(Number(c.low)),color=settings.candles?ind.kColor[i]:(Number(c.close)>=Number(c.open)?"#15966b":"#d34b57");add("line",{x1:x,y1:hh,x2:x,y2:ll,stroke:color,"stroke-width":.8});add("rect",{x:x-bw/2,y:Math.min(o,cl),width:bw,height:Math.max(1,Math.abs(cl-o)),fill:color,stroke:color});});
       const line=(values,colors,width,skipEvery3=false)=>{const paths=new Map();for(let i=1;i<values.length;i++){const a=values[i-1],b=values[i];if(!Number.isFinite(a)||!Number.isFinite(b)||(skipEvery3&&i%3===2))continue;const color=Array.isArray(colors)?colors[i]:colors;if(!color)continue;const segment="M"+xAt(i-1).toFixed(2)+" "+yPrice(a).toFixed(2)+" L"+xAt(i).toFixed(2)+" "+yPrice(b).toFixed(2);paths.set(color,(paths.get(color)||"")+segment);}for(const [color,path] of paths)add("path",{d:path,fill:"none",stroke:color,"stroke-width":width,"stroke-linejoin":"round","stroke-linecap":"round"});};
-      if(settings.bb){line(ind.bbTop,ind.bbC1,.75);line(ind.bbBot,ind.bbC1,.75);line(ind.bbTop,ind.bbC2,.55,true);line(ind.bbBot,ind.bbC2,.55,true);}
-      if(settings.ema200){line(ind.e200,ind.dC1,.95);line(ind.e200,ind.dC2,.65,true);}
-      if(settings.ema50){line(ind.e50,ind.fC2,.65);line(ind.e50,ind.fC1,.9);line(ind.e50,ind.fC3,.6,true);}
-      if(settings.ema20)line(ind.e20,ind.vC,.8,true);
-      if(settings.ema9){line(ind.e9,ind.nC1,.75);line(ind.e9,ind.nC2,.55,true);}
-      if(settings.ema3){line(ind.e3,ind.tC1,.65);line(ind.e3,ind.tC2,.5,true);}
+      if(settings.bb){line(ind.bbTop,ind.bbC1,1.0);line(ind.bbBot,ind.bbC1,1.0);line(ind.bbTop,ind.bbC2,.8,true);line(ind.bbBot,ind.bbC2,.8,true);}
+      if(settings.ema200){line(ind.e200,ind.dC1,1.45);line(ind.e200,ind.dC2,1.0,true);}
+      if(settings.ema50){line(ind.e50,ind.fC2,1.0);line(ind.e50,ind.fC1,1.35);line(ind.e50,ind.fC3,.85,true);}
+      if(settings.ema20)line(ind.e20,ind.vC,1.05,true);
+      if(settings.ema9){line(ind.e9,ind.nC1,1.15);line(ind.e9,ind.nC2,.85,true);}
+      if(settings.ema3){line(ind.e3,ind.tC1,.95);line(ind.e3,ind.tC2,.75,true);}
       if(settings.sar)ind.sar.forEach((v,i)=>{if(Number.isFinite(v))add("circle",{cx:xAt(i),cy:yPrice(v),r:2,fill:ind.sarC[i],stroke:ind.sarC[i]});});
       if(settings.targets){ind.tp1.forEach((v,i)=>{if(Number.isFinite(v))add("circle",{cx:xAt(i),cy:yPrice(v),r:2.8,fill:"#000000"});});ind.tp2.forEach((v,i)=>{if(Number.isFinite(v))add("circle",{cx:xAt(i),cy:yPrice(v),r:4.4,fill:"#000000"});});}
       label(left,14,"ESTUDIOS TRADESCANNER · EMA 3/9/20/50/200 · BOLLINGER · PSAR · TARGET PRICE","start","#344454");
       const macdValues=[...macdLine,...macdSignal,...macdHist].filter(Number.isFinite),macdAbs=Math.max(1e-8,...macdValues.map(Math.abs)),macdMid=(macdTop+macdBottom)/2,macdY=v=>macdMid-(v/macdAbs)*(macdBottom-macdTop)*.46;
-      add("line",{x1:left,y1:macdMid,x2:right,y2:macdMid,stroke:"#496071","stroke-width":.7,"stroke-dasharray":"3 3"});
+      add("line",{x1:left,y1:macdMid,x2:right,y2:macdMid,stroke:"#aab4bf","stroke-width":.7,"stroke-dasharray":"3 3"});
       macdHist.forEach((v,i)=>{if(!Number.isFinite(v))return;const y=macdY(v),color=v>=0?"#15966b":"#d34b57";add("rect",{x:xAt(i)-bw/2,y:Math.min(y,macdMid),width:bw,height:Math.max(1,Math.abs(macdMid-y)),fill:color,opacity:.9});});
       const drawMacdLine=(values,color,width)=>{let path="";values.forEach((v,i)=>{if(!Number.isFinite(v)){path="";return;}path+=(path?" L":"M")+xAt(i).toFixed(2)+" "+macdY(v).toFixed(2);});if(path)add("path",{d:path,fill:"none",stroke:color,"stroke-width":width,"stroke-linejoin":"round","stroke-linecap":"round"});};
       drawMacdLine(macdLine,"#087e9c",.9);drawMacdLine(macdSignal,"#c07824",.75);
