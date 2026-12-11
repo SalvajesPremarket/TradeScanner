@@ -11,14 +11,14 @@ from typing import Any
 SYMBOL_DIRECTORY_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt"
 _SYMBOL_RE = re.compile(r"^[A-Z][A-Z0-9.-]{0,14}$")
 _NON_COMMON_SECURITY_RE = re.compile(
-    r"\\b(?:WARRANTS?|UNITS?|RIGHTS?|DEBENTURES?|BONDS?|CONVERTIBLE|"
-    r"SUBSCRIPTION\\s+RECEIPTS?)\\b|"
-    r"\\bPREFERRED(?:\\s+(?:STOCK|SHARES?))?\\s*$|"
-    r"\\bSERIES\\s+[A-Z0-9]+\\s+PREFERRED\\b|"
-    r"\\bPREFERENCE\\s+SHARES?\\b|"
-    r"\\bDEPOSITARY\\s+SHARES?\\b|"
-    r"\\b(?:SENIOR|SUBORDINATED|SECURED|UNSECURED)\\s+NOTES?\\b|"
-    r"\\bNOTES?\\s+(?:DUE|MATURING)\\b",
+    r"\b(?:WARRANTS?|UNITS?|RIGHTS?|DEBENTURES?|BONDS?|CONVERTIBLE|"
+    r"SUBSCRIPTION\s+RECEIPTS?)\b|"
+    r"\bPREFERRED(?:\s+(?:STOCK|SHARES?))?\s*$|"
+    r"\bSERIES\s+[A-Z0-9]+\s+PREFERRED\b|"
+    r"\bPREFERENCE\s+SHARES?\b|"
+    r"\bDEPOSITARY\s+SHARES?\b|"
+    r"\b(?:SENIOR|SUBORDINATED|SECURED|UNSECURED)\s+NOTES?\b|"
+    r"\bNOTES?\s+(?:DUE|MATURING)\b",
     re.IGNORECASE,
 )
 
