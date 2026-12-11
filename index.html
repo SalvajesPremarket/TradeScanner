@@ -552,8 +552,48 @@
               action2:{filter:id,value:"",label:"Eliminar este límite"}});
           }
         } else {
-          alerts.push({severity:"warn",title:"Sin resultados · conflicto no aislado",
-            detail:"Ningún filtro individual o pareja de filtros explica por sí solo el bloqueo. Comprueba la disponibilidad de datos, los campos desconocidos y las condiciones combinadas antes de relajar la estrategia."});
+          const validNumber = value => value !== null && value !== undefined && Number.isFinite(Number(value));
+          const missing = [];
+          const countMissing = (field, label) => {
+            const count = diagnosticRows.filter(row => !validNumber(row[field])).length;
+            if (count) missing.push(label + ": " + count + "/" + diagnosticRows.length + " sin dato");
+          };
+          if (floatActive) countMissing("float_shares", "FLOAT");
+          if (numericInput("rvol-min") !== null) countMissing("rvol", "RVOL");
+          if (numericInput("volume-min") !== null || numericInput("volume-max") !== null) countMissing("premarket_volume", "Volumen desde 04:00 ET");
+          if (document.getElementById("macd-filter").value !== "any") countMissing("macd", "MACD");
+          if (document.getElementById("ema-filter").value !== "any") {
+            const missingEma = diagnosticRows.filter(row => !validNumber(row.ema20) || !validNumber(row.price)).length;
+            if (missingEma) missing.push("EMA20/precio: " + missingEma + "/" + diagnosticRows.length + " sin dato");
+          }
+          const individual = [...new Set(active)].map(id => ({
+            id,
+            count: filteredResults(id, diagnosticRows).length
+          })).filter(item => item.count > 0).sort((a,b) => b.count-a.count);
+          const pairRecoveries = [];
+          const ids = [...new Set(active)];
+          for (let i=0;i<ids.length;i++) for(let j=i+1;j<ids.length;j++) {
+            const count = filteredResults([ids[i],ids[j]], diagnosticRows).length;
+            if (count > 0) pairRecoveries.push({ids:[ids[i],ids[j]],count});
+          }
+          pairRecoveries.sort((a,b)=>b.count-a.count);
+          const labels = {
+            "gap-toggle":"GAP ON","float-toggle":"FLOAT ON","macd-filter":"MACD",
+            "ema-filter":"EMA20","price-min":"Precio mínimo","price-max":"Precio máximo",
+            "gap-min":"GAP mínimo","gap-max":"GAP máximo","float-min":"FLOAT mínimo",
+            "float-max":"FLOAT máximo","rvol-min":"RVOL mínimo","volume-min":"Volumen mínimo",
+            "volume-max":"Volumen máximo","change-min":"Cambio % mínimo","change-max":"Cambio % máximo"
+          };
+          const recovered = individual.length
+            ? "Al retirar un filtro individual se recuperan: " + individual.slice(0,3).map(item => labels[item.id] + " (" + item.count + ")").join(", ") + ". "
+            : "";
+          const paired = pairRecoveries.length
+            ? "Al retirar parejas se recuperan: " + pairRecoveries.slice(0,3).map(item => item.ids.map(id => labels[id] || id).join(" + ") + " (" + item.count + ")").join(", ") + ". "
+            : "";
+          const missingText = missing.length ? "Campos sin datos: " + missing.join("; ") + ". " : "No se detectaron campos numéricos faltantes en las condiciones activas. ";
+          alerts.push({severity:"warn",title:"Sin resultados · bloqueo combinado",
+            detail:missingText + recovered + paired +
+              "No se modificó ningún filtro. Si retirar una condición aislada o una pareja no recupera candidatos, el bloqueo depende de tres o más condiciones combinadas o de los valores disponibles en esta muestra."});
         }
       } else if (current.length) {
         const note=document.createElement("div");
