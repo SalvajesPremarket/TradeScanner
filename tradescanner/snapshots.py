@@ -9,7 +9,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from tradescanner.core import normalize_schwab_quotes
 from tradescanner.db import connect as db_connect, is_postgres
@@ -291,20 +291,34 @@ def collect_snapshots(
             raise ValueError("Quote provider returned an invalid payload.")
         return normalize_schwab_quotes(payload)
 
-    # A bounded worker pool overlaps Schwab network latency without exceeding
-    # the provider's 100-symbol request limit or creating unbounded concurrency.
+    # Persist each completed provider batch immediately. Waiting for pool.map()
+    # held every quote until the slowest batch finished, delaying the radar's first
+    # usable rows even when Schwab had already returned other batches.
     workers = min(4, len(batches))
+    received_count = 0
+    saved_count = 0
+    failures: list[Exception] = []
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="schwab-quotes") as pool:
-        all_rows = [
-            row
-            for batch_rows in pool.map(fetch_and_normalize, batches)
-            for row in batch_rows
-        ]
-    saved = store.save(all_rows)
+        futures = [pool.submit(fetch_and_normalize, batch) for batch in batches]
+        for future in as_completed(futures):
+            try:
+                batch_rows = future.result()
+            except Exception as exc:
+                failures.append(exc)
+                continue
+            received_count += len(batch_rows)
+            if batch_rows:
+                saved_count += store.save(batch_rows)
+
+    # Keep the universe cursor on this batch if any provider request failed.
+    # Successful batches are already visible to the radar and will be safely
+    # refreshed on the retry; missing symbols are not silently skipped.
+    if failures:
+        raise failures[0]
     return {
         "requested_count": len(normalized),
-        "received_count": len(all_rows),
-        "snapshots_saved": saved,
+        "received_count": received_count,
+        "snapshots_saved": saved_count,
     }
 
 
