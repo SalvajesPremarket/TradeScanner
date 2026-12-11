@@ -239,16 +239,22 @@ def apply_cached_float(rows: list[dict[str, Any]], store: Any) -> list[dict[str,
     ))
     if not symbols:
         return rows
-    placeholders = ",".join("?" for _ in symbols)
+    cache_rows = []
     try:
+        # Chunk IN clauses so the full 7k-symbol radar pool also works on SQLite
+        # builds with conservative bind-parameter limits.
         with _connect(store) as connection:
-            found = connection.execute(
-                f"SELECT symbol, float_shares, source_date, source FROM float_cache "
-                f"WHERE symbol IN ({placeholders}) AND source = 'massive'",
-                symbols,
-            ).fetchall()
+            for start in range(0, len(symbols), 500):
+                chunk = symbols[start:start + 500]
+                placeholders = ",".join("?" for _ in chunk)
+                cache_rows.extend(connection.execute(
+                    f"SELECT symbol, float_shares, source_date, source FROM float_cache "
+                    f"WHERE symbol IN ({placeholders}) AND source = 'massive'",
+                    chunk,
+                ).fetchall())
     except DB_ERRORS + (OSError,):
         return rows
+    found = cache_rows
     cache = {
         symbol: {"float_shares": float_shares, "float_as_of": source_date,
                  "float_source": source}
