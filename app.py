@@ -529,6 +529,8 @@ def snapshots_latest(
     limit: int = Query(10000, ge=1, le=10000),
     timeframe: str = Query("1m", pattern="^(1m|5m|15m|30m|1h|1d|1w)$"),
 ):
+    started_at = time.monotonic()
+    logger.info("Radar latest request started limit=%s timeframe=%s", limit, timeframe)
     try:
         store = SnapshotStore()
         rows = store.latest(limit)
@@ -577,6 +579,11 @@ def snapshots_latest(
         # The main radar must show available snapshots independently of strategy matches.
         # Strategy evaluation remains available through the dedicated strategy endpoints.
         selected_strategy = active_strategy()
+        fresh_count = sum(1 for row in rows if row.get("quote_is_fresh") is True)
+        logger.info(
+            "Radar latest request completed rows=%s fresh=%s timeframe=%s elapsed_ms=%s",
+            len(rows), fresh_count, timeframe, round((time.monotonic() - started_at) * 1000),
+        )
         return {
             "results": rows,
             "limit": limit,
@@ -586,7 +593,11 @@ def snapshots_latest(
                 if selected_strategy else None
             ),
         }
-    except (OSError, RuntimeError, ValueError) + DB_ERRORS:
+    except (OSError, RuntimeError, ValueError) + DB_ERRORS as exc:
+        logger.exception(
+            "Radar latest request failed limit=%s timeframe=%s elapsed_ms=%s error_type=%s",
+            limit, timeframe, round((time.monotonic() - started_at) * 1000), type(exc).__name__,
+        )
         raise HTTPException(status_code=503, detail="Snapshot storage is unavailable.") from None
 
 
