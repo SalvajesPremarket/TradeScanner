@@ -497,7 +497,11 @@
       if (filterIsActive("macd-filter")) active.push("macd-filter");
       if (filterIsActive("ema-filter")) active.push("ema-filter");
 
-      const directConflict = pairs.some(pair => pair.enabled && numericInput(pair.min)!==null && numericInput(pair.max)!==null && numericInput(pair.min)>numericInput(pair.max));
+      const directConflict = pairs.some(pair =>
+        (filterIsActive(pair.min) || filterIsActive(pair.max)) &&
+        numericInput(pair.min)!==null && numericInput(pair.max)!==null &&
+        numericInput(pair.min)>numericInput(pair.max)
+      );
       if (!allResults.length) {
         alerts.push({severity:"warn",title:"Sin datos para evaluar",
           detail:"No hay snapshots disponibles en la muestra actual. Comprueba el estado de Schwab y la hora de la última cotización; no es posible recomendar valores de filtros sin datos."});
@@ -611,9 +615,16 @@
             ? "Al retirar parejas se recuperan: " + pairRecoveries.slice(0,4).map(item => item.ids.map(id => labels[id] || id).join(" + ") + " (" + item.count + ")").join(", ") + ". "
             : "Retirar cualquier pareja tampoco recupera candidatos. ";
           const missingText = missing.length ? "Campos sin datos: " + missing.join("; ") + ". " : "No se detectaron campos numéricos faltantes en las condiciones activas. ";
-          alerts.push({severity:"warn",title:"Sin resultados · diagnóstico de filtros",
-            detail:floatDiagnostic + missingText + recovered + paired +
-              "Los conteos se calculan sobre " + diagnosticRows.length + " snapshots de referencia (" + freshCount + " recientes). No se modificó ningún filtro. Si ninguna condición individual o pareja recupera filas, el bloqueo depende de tres o más condiciones combinadas o de los valores de esta muestra."});
+          if (missing.length) {
+            alerts.push({severity:"warn",title:"DATOS INCOMPLETOS · FILTROS NO EVALUABLES",
+              detail:floatDiagnostic + missingText +
+                "No es un conflicto entre tus filtros: faltan datos del motor para comprobar una o más condiciones activas. Se mantienen tus ajustes y no se cuentan estas cotizaciones como coincidencias. " +
+                "Diagnóstico sobre " + diagnosticRows.length + " snapshots (" + freshCount + " recientes)."});
+          } else {
+            alerts.push({severity:"warn",title:"Sin resultados · diagnóstico de filtros",
+              detail:floatDiagnostic + missingText + recovered + paired +
+                "Los conteos se calculan sobre " + diagnosticRows.length + " snapshots de referencia (" + freshCount + " recientes). No se modificó ningún filtro. Si ninguna condición individual o pareja recupera filas, el bloqueo depende de tres o más condiciones combinadas o de los valores de esta muestra."});
+          }
         }
       } else if (current.length) {
         const note=document.createElement("div");
@@ -1039,16 +1050,38 @@
               );
               if (!enrichedResponse.ok) throw new Error("indicator_enrichment_unavailable");
               const enrichedPayload = await enrichedResponse.json();
-              if (sequence !== scannerRefreshSequence ||
-                  selectedTimeframe !== document.getElementById("scanner-timeframe").value) return;
-              allResults = (Array.isArray(enrichedPayload.results) ? enrichedPayload.results : [])
+              // A new quote refresh may happen while this slower enrichment request is
+              // running. Do not discard valid indicator data merely because the quote
+              // refresh sequence advanced; merge only derived fields into the newest
+              // quote rows so a late response can never roll prices back.
+              if (selectedTimeframe !== document.getElementById("scanner-timeframe").value) return;
+              const enrichedRows = (Array.isArray(enrichedPayload.results) ? enrichedPayload.results : [])
                 .filter(item => item && item.symbol !== "ERROR" && item.symbol !== "ERRORS");
+              const derivedBySymbol = new Map(enrichedRows.map(item => [String(item.symbol).toUpperCase(), item]));
+              const derivedFields = [
+                "rvol","rvol_sessions_used","rvol_as_of","premarket_volume",
+                "premarket_volume_as_of","ema20","macd","scanner_timeframe"
+              ];
+              allResults = allResults.map(current => {
+                const enriched = derivedBySymbol.get(String(current.symbol || "").toUpperCase());
+                if (!enriched) return current;
+                const merged = {...current};
+                for (const field of derivedFields) {
+                  if (Object.prototype.hasOwnProperty.call(enriched, field)) merged[field] = enriched[field];
+                }
+                return merged;
+              });
               applyFilters();
               if (activeStrategyId) loadStrategies();
             } catch (_) {
               // Keep the immediate real-quote rows visible if enrichment is slow or unavailable.
             } finally {
               scannerEnrichmentInFlight = false;
+              // If the user changed timeframe while the previous request was in
+              // flight, immediately start enrichment for the newly selected one.
+              if (selectedTimeframe !== document.getElementById("scanner-timeframe").value) {
+                void refreshScanner();
+              }
             }
           })();
         }
