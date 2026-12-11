@@ -529,7 +529,7 @@ def snapshots_status():
 def snapshots_latest(
     limit: int = Query(10000, ge=1, le=10000),
     timeframe: str = Query("1m", pattern="^(1m|5m|15m|30m|1h|1d|1w)$"),
-    fast: bool = Query(False),
+    fast: bool = False,
 ):
     started_at = time.monotonic()
     logger.info("Radar latest request started limit=%s timeframe=%s", limit, timeframe)
