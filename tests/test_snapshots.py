@@ -3,7 +3,7 @@ import time
 import unittest
 from pathlib import Path
 
-from tradescanner.snapshots import SnapshotStore, collect_snapshots
+from tradescanner.snapshots import SnapshotStore, collect_snapshots, select_radar_candidates
 
 
 class SnapshotStoreTests(unittest.TestCase):
@@ -94,3 +94,20 @@ class SnapshotStoreTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RadarCandidateSelectionTests(unittest.TestCase):
+    def test_prefers_fresh_quotes_and_known_float_before_ranking(self):
+        rows = [
+            {"symbol": "STALE_FLOAT", "quote_is_fresh": False, "float_shares": 10, "change_pct": 90, "volume": 999},
+            {"symbol": "FRESH_UNKNOWN", "quote_is_fresh": True, "float_shares": None, "change_pct": 99, "volume": 999},
+            {"symbol": "FRESH_FLOAT_LOW", "quote_is_fresh": True, "float_shares": 100, "change_pct": 2, "volume": 100},
+            {"symbol": "FRESH_FLOAT_HIGH", "quote_is_fresh": True, "float_shares": 200, "change_pct": 8, "volume": 200},
+        ]
+        selected = select_radar_candidates(rows, limit=3)
+        self.assertEqual([row["symbol"] for row in selected],
+                         ["FRESH_FLOAT_HIGH", "FRESH_FLOAT_LOW", "FRESH_UNKNOWN"])
+
+    def test_candidate_limit_is_bounded(self):
+        rows = [{"symbol": str(i), "quote_is_fresh": True} for i in range(1200)]
+        self.assertEqual(len(select_radar_candidates(rows, limit=5000)), 1000)
