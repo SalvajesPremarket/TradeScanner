@@ -58,7 +58,7 @@ async def _automatic_scan_loop(stop: asyncio.Event, worker_id: str | None = None
         logger.warning("Automatic scan loop disabled: TRADESCANNER_AUTO_SCAN_ENABLED is false")
         return
     try:
-        interval = max(10, int(os.getenv("TRADESCANNER_SCAN_INTERVAL_SECONDS", "30")))
+        interval = max(10, int(os.getenv("TRADESCANNER_SCAN_INTERVAL_SECONDS", "10")))
     except ValueError:
         interval = 30
     worker_id = worker_id or uuid.uuid4().hex
