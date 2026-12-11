@@ -10,6 +10,13 @@ from typing import Any
 
 SYMBOL_DIRECTORY_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt"
 _SYMBOL_RE = re.compile(r"^[A-Z][A-Z0-9.-]{0,14}$")
+# The Nasdaq directory has no dedicated security-type field; screen descriptions.
+_NON_COMMON_SECURITY_RE = re.compile(
+    r"\b(?:warrants?|units?|rights?|preferred(?:\s+stock|\s+shares?)?|"
+    r"depositary\s+shares?|debentures?|notes?|bonds?|subscription\s+receipts?|"
+    r"contingent\s+value\s+rights?)\b",
+    re.IGNORECASE,
+)
 _NON_COMMON_SECURITY_RE = re.compile(
     r"\b(?:WARRANTS?|UNITS?|RIGHTS?|PREFERRED|PREFERENCE|DEPOSITARY|DEBENTURES?|NOTES?|CONVERTIBLE)\b",
     re.IGNORECASE,
