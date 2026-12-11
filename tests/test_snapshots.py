@@ -115,10 +115,11 @@ class RadarCandidateSelectionTests(unittest.TestCase):
     def test_radar_excludes_legacy_units_warrants_and_preferred_rows(self):
         rows = [
             {"symbol": "AAPL", "company": "Apple Inc. Common Stock", "quote_is_fresh": True},
+            {"symbol": "PFBC", "company": "Preferred Bank Common Stock", "quote_is_fresh": True},
             {"symbol": "HVMCU", "company": "Example Holdings Units", "quote_is_fresh": True},
             {"symbol": "HVMCW", "company": "Example Holdings Warrants", "quote_is_fresh": True},
             {"symbol": "HWCPZ", "company": "Example 5.5% Senior Notes", "quote_is_fresh": True},
             {"symbol": "PREF", "company": "Example Series A Preferred Shares", "quote_is_fresh": True},
         ]
         selected = select_radar_candidates(rows, limit=100)
-        self.assertEqual([row["symbol"] for row in selected], ["AAPL"])
+        self.assertEqual([row["symbol"] for row in selected], ["AAPL", "PFBC"])
