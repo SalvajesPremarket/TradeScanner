@@ -173,7 +173,13 @@ class MomentumScanTests(unittest.TestCase):
             "rvol": 3.0,
             "float_shares": 10_000_000,
             "news": [],
-        }, {"news_required": False, "macd_require_positive_histogram": True, "timeframe": "1m"})
+        }, {
+            "news_required": False,
+            "macd_require_positive_histogram": True,
+            "timeframe": "1m",
+            "gap_min_pct": 0.0,
+            "rvol_min": 0.0,
+        })
         self.assertEqual(result["metrics"]["timeframe"], "1m")
         self.assertGreater(result["metrics"]["macd_histogram"], 0)
         self.assertEqual(result["metrics"]["primera_vela_sobre_ema20"], 1)
