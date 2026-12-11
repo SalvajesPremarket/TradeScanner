@@ -1,6 +1,7 @@
 import asyncio
 import concurrent.futures
 import hmac
+import json
 import jwt
 import logging
 import os
@@ -18,6 +19,8 @@ from tradescanner.candles import CandleStore, normalize_price_history
 from tradescanner.db import DB_ERRORS, is_postgres
 from tradescanner.core import apply_filters, normalize_schwab_quotes
 import urllib.error
+import urllib.parse
+import urllib.request
 
 from tradescanner.float_provider import apply_cached_float, refresh_symbol_float
 from tradescanner.infisical_vault import is_configured as infisical_is_configured
@@ -804,6 +807,67 @@ def strategies_active_matches(request: Request):
         "symbols": list(dict.fromkeys(all_symbols)),
         "momentum": momentum_state,
     }
+
+
+
+_NEWS_CACHE_LOCK = threading.RLock()
+_NEWS_CACHE: dict[str, tuple[float, list[dict]]] = {}
+_NEWS_CACHE_TTL_SECONDS = 300.0
+
+
+@app.get("/api/news")
+def scanner_news(symbols: str = Query(..., min_length=1, max_length=400)):
+    """Return recent, clickable headlines for up to 20 scanner symbols."""
+    requested = list(dict.fromkeys(
+        value.strip().upper() for value in symbols.split(",")
+        if value.strip() and len(value.strip()) <= 15
+        and value.strip().replace(".", "").replace("-", "").isalnum()
+    ))[:20]
+    results = {}
+    now = time.time()
+    for symbol in requested:
+        with _NEWS_CACHE_LOCK:
+            cached = _NEWS_CACHE.get(symbol)
+            if cached and now - cached[0] < _NEWS_CACHE_TTL_SECONDS:
+                results[symbol] = cached[1]
+                continue
+        articles = []
+        url = "https://query1.finance.yahoo.com/v1/finance/search?" + urllib.parse.urlencode({
+            "q": symbol, "quotesCount": 0, "newsCount": 8,
+        })
+        try:
+            request = urllib.request.Request(url, headers={
+                "User-Agent": "Mozilla/5.0 TradeScanner/1.0",
+                "Accept": "application/json",
+            })
+            with urllib.request.urlopen(request, timeout=4) as response:
+                payload = json.loads(response.read(1_000_000).decode("utf-8"))
+            for item in payload.get("news", []) if isinstance(payload, dict) else []:
+                if not isinstance(item, dict):
+                    continue
+                title = str(item.get("title") or "").strip()
+                link = str(item.get("link") or "").strip()
+                publisher = str(item.get("publisher") or "Fuente de noticias").strip()
+                published = item.get("providerPublishTime")
+                if not title or not link.startswith("https://") or not isinstance(published, (int, float)):
+                    continue
+                age = now - float(published)
+                if age < -300 or age > 48 * 60 * 60:
+                    continue
+                articles.append({
+                    "title": title[:400], "publisher": publisher[:120],
+                    "url": link, "published_at": datetime.fromtimestamp(
+                        float(published), timezone.utc
+                    ).isoformat(), "age_seconds": max(0, int(age)),
+                })
+                if len(articles) >= 5:
+                    break
+        except (OSError, ValueError, TypeError, urllib.error.URLError, json.JSONDecodeError):
+            articles = []
+        with _NEWS_CACHE_LOCK:
+            _NEWS_CACHE[symbol] = (now, articles)
+        results[symbol] = articles
+    return {"provider": "Yahoo Finance News", "checked_at": datetime.now(timezone.utc).isoformat(), "results": results}
 
 @app.get("/api/quote/{symbol}")
 def quote_status(symbol: str):
