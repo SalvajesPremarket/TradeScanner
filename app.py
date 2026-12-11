@@ -22,7 +22,7 @@ import urllib.error
 from tradescanner.float_provider import apply_cached_float, refresh_symbol_float
 from tradescanner.infisical_vault import is_configured as infisical_is_configured
 from tradescanner.engine import (get_engine_status, record_engine_status, run_scan_cycle, reset_engine_shutdown, request_engine_shutdown)
-from tradescanner.snapshots import SnapshotStore, collect_snapshots
+from tradescanner.snapshots import SnapshotStore, collect_snapshots, select_radar_candidates
 from tradescanner.retention import prune_expired_market_data
 from tradescanner.strategies import (active_strategy, active_strategies, delete_strategy, strategy_matches, list_strategies, save_strategy, set_strategy_enabled)
 from tradescanner.universe import UniverseUnavailableError, load_symbol_universe
@@ -498,9 +498,10 @@ def universe_status():
             "generated_at": universe["generated_at"],
             "universe_count": universe["count"],
             "sample_symbols": universe["symbols"][:20],
-            "includes_etfs": True,
+            "includes_etfs": False,
             "includes_test_issues": False,
-            "note": "Current listed symbols from Nasdaq Trader; unsupported ticker formats are skipped.",
+            "includes_non_common_equity": False,
+            "note": "Acciones ordinarias listadas; excluye ETF, test issues, warrants, units, rights, preferreds y deuda.",
         }
     except UniverseUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
@@ -533,7 +534,22 @@ def snapshots_latest(
     logger.info("Radar latest request started limit=%s timeframe=%s", limit, timeframe)
     try:
         store = SnapshotStore()
-        rows = store.latest(limit)
+        universe_rows = store.latest(limit)
+        # Load the full current quote pool and apply cached FLOAT before selecting
+        # a bounded shortlist for expensive candle-derived indicator calculations.
+        apply_cached_float(universe_rows, store)
+        try:
+            candidate_limit = max(100, min(1000, int(os.getenv("TRADESCANNER_RADAR_ENRICH_LIMIT", "500"))))
+        except ValueError:
+            candidate_limit = 500
+        fresh_candidate_count = sum(1 for row in universe_rows if row.get("quote_is_fresh") is True)
+        float_known_candidate_count = sum(
+            1 for row in universe_rows
+            if isinstance(row.get("float_shares"), (int, float))
+            and not isinstance(row.get("float_shares"), bool)
+            and row.get("float_shares") > 0
+        )
+        rows = select_radar_candidates(universe_rows, candidate_limit)
         candle_store = CandleStore(store.path)
         for row in rows:
             # RVOL is only needed for fresh quotes shown in the live scanner.
@@ -574,8 +590,6 @@ def snapshots_latest(
             row.setdefault("float_shares", None)
             row.setdefault("float_as_of", None)
             row.setdefault("float_source", None)
-        # Fill missing FLOAT from the existing local cache only; no provider calls.
-        apply_cached_float(rows, store)
         # The main radar must show available snapshots independently of strategy matches.
         # Strategy evaluation remains available through the dedicated strategy endpoints.
         selected_strategy = active_strategy()
@@ -587,6 +601,11 @@ def snapshots_latest(
         return {
             "results": rows,
             "limit": limit,
+            "universe_rows_loaded": len(universe_rows),
+            "fresh_candidate_count": fresh_candidate_count,
+            "float_known_candidate_count": float_known_candidate_count,
+            "candidate_rows_enriched": len(rows),
+            "candidate_limit": candidate_limit,
             "timeframe": timeframe,
             "active_strategy": (
                 {"id": selected_strategy["id"], "name": selected_strategy["name"]}
