@@ -254,7 +254,7 @@
     <section id="integrated-chart" aria-label="Gráficos y velas reales de Schwab" style="margin-top:18px;border:1px solid #d8e0e8;border-radius:11px;background:#fff;overflow:hidden">
       <div class="panel-head"><h2>GRÁFICOS · VELAS REALES DE SCHWAB</h2><span class="muted">Indicadores técnicos</span></div>
       <div class="tab-body">
-        <form id="chart-form" class="tools"><label class="field" style="min-width:150px;flex:1">Ticker<input id="chart-symbol" maxlength="15" value="AAPL" required></label><label class="field" style="width:150px">Timeframe<select id="chart-timeframe"><option value="1m">1 minuto</option><option value="5m">5 minutos</option><option value="15m">15 minutos</option><option value="30m">30 minutos</option><option value="1h">1 hora</option><option value="day">1D · Día</option><option value="week">1W · Semana</option></select></label><label class="field" style="width:130px">N.º de velas<input id="chart-limit" type="number" min="10" step="1" value="500" inputmode="numeric"></label><button class="action" type="submit">Cargar velas</button></form>
+        <form id="chart-form" class="tools"><label class="field" style="min-width:150px;flex:1">Ticker<input id="chart-symbol" maxlength="15" value="AAPL" required></label><label class="field" style="width:150px">Timeframe<select id="chart-timeframe"><option value="1m">1 minuto</option><option value="5m">5 minutos</option><option value="15m">15 minutos</option><option value="30m">30 minutos</option><option value="1h">1 hora</option><option value="day">1D · Día</option><option value="week">1W · Semana</option></select></label><label class="field" style="width:130px">N.º de velas<input id="chart-limit" type="number" min="10" step="1" value="500" inputmode="numeric"></label><button class="action" type="button" id="chart-load-button">Cargar velas</button></form>
         
         <div id="emu-controls" style="display:flex;flex-wrap:wrap;gap:8px 13px;align-items:center;padding:10px 12px;margin:0 0 10px;border:1px solid #d8e0e8;border-radius:8px;background:#f7f9fb;color:#34495e;font-size:11px">
           <strong style="color:#7fe4db">ESTUDIOS TRADESCANNER</strong>
@@ -1481,7 +1481,9 @@
       const requestedLimit = Number(document.getElementById("chart-limit").value);
       const limit = Number.isFinite(requestedLimit) ? Math.max(10,Math.floor(requestedLimit)) : 500;
       const timeframe = document.getElementById("chart-timeframe").value;
-      document.getElementById("chart-message").textContent = "Cargando velas reales de " + symbol + "…";
+      document.getElementById("chart-message").textContent = "Solicitando histórico " + timeframe + " de " + symbol + " a Schwab…";
+      chartLoadButton.disabled = true;
+      chartLoadButton.textContent = "Consultando Schwab…";
       document.getElementById("integrated-chart").scrollIntoView({behavior:"smooth",block:"start"});
       chartRows = [];
       startChartQuoteUpdates(symbol);
@@ -1491,11 +1493,21 @@
         chartRows = payload.candles || [];
         drawCandles(getLiveChartCandles(), chartLiveQuote);
         document.getElementById("chart-message").textContent = symbol + " · " + (payload.timeframe_label || timeframe) + ": " + chartRows.length + " velas recibidas de Schwab. " + (payload.source === "stored" ? "Datos guardados." : "Histórico solicitado al proveedor en vivo.") + " RVOL: " + (payload.rvol && payload.rvol.rvol != null ? payload.rvol.rvol : "sin datos suficientes");
-      } catch(error) { document.getElementById("chart-message").textContent = apiMessage(error); }
+      } catch(error) {
+        document.getElementById("chart-message").textContent = "No se pudo cargar el histórico de " + symbol + ": " + apiMessage(error);
+        drawCandles([], chartLiveQuote);
+      } finally {
+        chartLoadButton.disabled = false;
+        chartLoadButton.textContent = "Cargar velas";
+      }
     }
+    const chartLoadButton = document.getElementById("chart-load-button");
+    chartLoadButton.addEventListener("click", () => {
+      void loadChartForSymbol(document.getElementById("chart-symbol").value);
+    });
     document.getElementById("chart-form").addEventListener("submit", event => {
       event.preventDefault();
-      loadChartForSymbol(document.getElementById("chart-symbol").value);
+      void loadChartForSymbol(document.getElementById("chart-symbol").value);
     });
     document.getElementById("result-rows").addEventListener("click", event => {
       const row = event.target.closest("tr[data-chart-symbol]");
