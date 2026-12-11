@@ -552,13 +552,19 @@
               action2:{filter:id,value:"",label:"Eliminar este límite"}});
           }
         } else {
-          const validNumber = value => value !== null && value !== undefined && Number.isFinite(Number(value));
+          const validNumber = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
           const missing = [];
           const countMissing = (field, label) => {
             const count = diagnosticRows.filter(row => !validNumber(row[field])).length;
             if (count) missing.push(label + ": " + count + "/" + diagnosticRows.length + " sin dato");
+            return count;
           };
-          if (floatActive) countMissing("float_shares", "FLOAT");
+          let floatDiagnostic = "";
+          if (floatActive) {
+            const unknownFloat = countMissing("float_shares", "FLOAT");
+            const knownFloat = diagnosticRows.length - unknownFloat;
+            floatDiagnostic = "FLOAT ON: " + knownFloat + " con dato y " + unknownFloat + " desconocidos; ON exige FLOAT conocido incluso sin límites MIN/MAX. ";
+          }
           if (numericInput("rvol-min") !== null) countMissing("rvol", "RVOL");
           if (numericInput("volume-min") !== null || numericInput("volume-max") !== null) countMissing("premarket_volume", "Volumen desde 04:00 ET");
           if (document.getElementById("macd-filter").value !== "any") countMissing("macd", "MACD");
@@ -566,12 +572,12 @@
             const missingEma = diagnosticRows.filter(row => !validNumber(row.ema20) || !validNumber(row.price)).length;
             if (missingEma) missing.push("EMA20/precio: " + missingEma + "/" + diagnosticRows.length + " sin dato");
           }
-          const individual = [...new Set(active)].map(id => ({
+          const ids = [...new Set(active)];
+          const individual = ids.map(id => ({
             id,
             count: filteredResults(id, diagnosticRows).length
-          })).filter(item => item.count > 0).sort((a,b) => b.count-a.count);
+          })).sort((a,b) => b.count-a.count);
           const pairRecoveries = [];
-          const ids = [...new Set(active)];
           for (let i=0;i<ids.length;i++) for(let j=i+1;j<ids.length;j++) {
             const count = filteredResults([ids[i],ids[j]], diagnosticRows).length;
             if (count > 0) pairRecoveries.push({ids:[ids[i],ids[j]],count});
@@ -584,16 +590,16 @@
             "float-max":"FLOAT máximo","rvol-min":"RVOL mínimo","volume-min":"Volumen mínimo",
             "volume-max":"Volumen máximo","change-min":"Cambio % mínimo","change-max":"Cambio % máximo"
           };
-          const recovered = individual.length
-            ? "Al retirar un filtro individual se recuperan: " + individual.slice(0,3).map(item => labels[item.id] + " (" + item.count + ")").join(", ") + ". "
-            : "";
+          const recovered = individual.some(item => item.count > 0)
+            ? "Al retirar un filtro individual se recuperan: " + individual.filter(item => item.count > 0).slice(0,4).map(item => labels[item.id] + " (" + item.count + ")").join(", ") + ". "
+            : "Retirar cualquier filtro individual no recupera candidatos. ";
           const paired = pairRecoveries.length
-            ? "Al retirar parejas se recuperan: " + pairRecoveries.slice(0,3).map(item => item.ids.map(id => labels[id] || id).join(" + ") + " (" + item.count + ")").join(", ") + ". "
-            : "";
+            ? "Al retirar parejas se recuperan: " + pairRecoveries.slice(0,4).map(item => item.ids.map(id => labels[id] || id).join(" + ") + " (" + item.count + ")").join(", ") + ". "
+            : "Retirar cualquier pareja tampoco recupera candidatos. ";
           const missingText = missing.length ? "Campos sin datos: " + missing.join("; ") + ". " : "No se detectaron campos numéricos faltantes en las condiciones activas. ";
-          alerts.push({severity:"warn",title:"Sin resultados · bloqueo combinado",
-            detail:missingText + recovered + paired +
-              "No se modificó ningún filtro. Si retirar una condición aislada o una pareja no recupera candidatos, el bloqueo depende de tres o más condiciones combinadas o de los valores disponibles en esta muestra."});
+          alerts.push({severity:"warn",title:"Sin resultados · diagnóstico de filtros",
+            detail:floatDiagnostic + missingText + recovered + paired +
+              "Los conteos se calculan sobre " + diagnosticRows.length + " snapshots de referencia (" + freshCount + " recientes). No se modificó ningún filtro. Si ninguna condición individual o pareja recupera filas, el bloqueo depende de tres o más condiciones combinadas o de los valores de esta muestra."});
         }
       } else if (current.length) {
         const note=document.createElement("div");
