@@ -529,6 +529,7 @@ def snapshots_status():
 def snapshots_latest(
     limit: int = Query(10000, ge=1, le=10000),
     timeframe: str = Query("1m", pattern="^(1m|5m|15m|30m|1h|1d|1w)$"),
+    fast: bool = Query(False),
 ):
     started_at = time.monotonic()
     logger.info("Radar latest request started limit=%s timeframe=%s", limit, timeframe)
@@ -550,6 +551,37 @@ def snapshots_latest(
             and row.get("float_shares") > 0
         )
         rows = select_radar_candidates(universe_rows, candidate_limit)
+        if fast:
+            # First paint: return real saved quotes immediately. Indicator work
+            # is deliberately deferred to the normal endpoint request.
+            for row in rows:
+                row.setdefault("float_shares", None)
+                row.setdefault("float_as_of", None)
+                row.setdefault("float_source", None)
+                row["rvol"] = None
+                row["rvol_sessions_used"] = 0
+                row["rvol_as_of"] = None
+                row["premarket_volume"] = None
+                row["premarket_volume_as_of"] = None
+                row["ema20"] = None
+                row["macd"] = None
+                row["scanner_timeframe"] = timeframe
+            selected_strategy = active_strategy()
+            return {
+                "results": rows,
+                "limit": limit,
+                "universe_rows_loaded": len(universe_rows),
+                "fresh_candidate_count": fresh_candidate_count,
+                "float_known_candidate_count": float_known_candidate_count,
+                "candidate_rows_enriched": 0,
+                "candidate_limit": candidate_limit,
+                "timeframe": timeframe,
+                "fast": True,
+                "active_strategy": (
+                    {"id": selected_strategy["id"], "name": selected_strategy["name"]}
+                    if selected_strategy else None
+                ),
+            }
         candle_store = CandleStore(store.path)
         for row in rows:
             # RVOL is only needed for fresh quotes shown in the live scanner.
