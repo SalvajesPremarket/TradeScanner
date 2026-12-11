@@ -293,6 +293,15 @@ class AppEntrypointTests(unittest.TestCase):
         self.assertIn('id === "volume-max" && Number(actual) >= threshold', html)
         self.assertNotIn('["volume-min", minVolume, item.volume, "min"]', html)
 
+    def test_radar_first_paints_fast_snapshots_then_enriches_in_background(self):
+        html = (app_module.ROOT / "index.html").read_text(encoding="utf-8")
+        fast_request = html.find("/api/snapshots/latest?fast=true")
+        enrichment_request = html.find("/api/snapshots/latest?limit=10000", fast_request)
+        self.assertGreaterEqual(fast_request, 0)
+        self.assertGreater(enrichment_request, fast_request)
+        self.assertIn("scannerEnrichmentInFlight", html)
+        self.assertIn("Limit concurrent Schwab history downloads", (app_module.ROOT / "tradescanner" / "engine.py").read_text(encoding="utf-8"))
+
     def test_radar_defaults_to_one_to_twenty_dollars_and_never_shows_out_of_filter_reference_rows(self):
         html = (app_module.ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn('id="price-min" type="number" min="0" step="0.01" value="1"', html)
