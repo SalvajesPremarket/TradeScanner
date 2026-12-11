@@ -231,17 +231,26 @@ def scan(candles: list[dict[str, Any]] | None, ctx: dict[str, Any], cfg: dict[st
         # The latest completed 1-minute candle must be the first candle
         # closing above EMA20 after the previous candle was at/below EMA20.
         # A second consecutive candle above EMA20 is already too late.
+        # During premarket, Schwab's live quote is the current observation;
+        # the latest completed candle can be from the prior minute or session.
+        # Use that real quote against the latest EMA instead of requiring a
+        # not-yet-published OHLCV candle for the current minute.
+        reference_price = price if premarket_quote else candle_price
         above_ema20 = [close > ema_value for close, ema_value in zip(closes, ema20)]
-        streak = 0
-        for is_above in reversed(above_ema20):
-            if not is_above:
-                break
-            streak += 1
-        first_candle_above = (
-            len(above_ema20) >= 2
-            and streak == int(config.get("max_first_candles", 1))
-            and not above_ema20[-2]
-        )
+        if premarket_quote:
+            first_candle_above = reference_price > ema20[-1]
+            streak = 1 if first_candle_above else 0
+        else:
+            streak = 0
+            for is_above in reversed(above_ema20):
+                if not is_above:
+                    break
+                streak += 1
+            first_candle_above = (
+                len(above_ema20) >= 2
+                and streak == int(config.get("max_first_candles", 1))
+                and not above_ema20[-2]
+            )
         checks["primera_vela_sobre_ema20"] = (
             first_candle_above,
             streak,
