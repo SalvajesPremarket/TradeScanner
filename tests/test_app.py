@@ -272,6 +272,14 @@ class AppEntrypointTests(unittest.TestCase):
         self.assertIn('id === "volume-max" && Number(actual) >= threshold', html)
         self.assertNotIn('["volume-min", minVolume, item.volume, "min"]', html)
 
+    def test_radar_defaults_to_one_to_twenty_dollars_and_never_shows_out_of_filter_reference_rows(self):
+        html = (app_module.ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="price-min" type="number" min="0" step="0.01" value="1"', html)
+        self.assertIn('id="price-max" type="number" min="0" step="0.01" value="20"', html)
+        self.assertIn('const minPrice = ignored("price-min") ? null : numericInput("price-min");', html)
+        self.assertIn('const maxPrice = ignored("price-max") ? null : numericInput("price-max");', html)
+        self.assertIn('const referenceRows = (!filtersActive && !activeStrategies && !filtered.length) ? allResults.slice(0, 10) : [];', html)
+
     def test_chart_is_integrated_into_scanner_and_standalone_tab_is_removed(self):
         html = (app_module.ROOT / "index.html").read_text(encoding="utf-8")
         self.assertNotIn('data-tab="charts"', html)
