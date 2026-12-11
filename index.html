@@ -834,11 +834,21 @@
         return volumeB - volumeA;
       });
       const topTen = filtered.slice(0, 10);
+      // If filters yield no candidates, keep real stored observations visible as
+      // reference rows. The count remains the true filtered count; these rows are
+      // explicitly labeled as reference data and are never represented as signals.
+      const referenceRows = filtered.length ? [] : allResults.slice(0, 10);
+      const displayRows = filtered.length ? topTen : referenceRows;
+      if (!activeStrategies.length && !filtersActive) {
+        scopeLabel = "Vista de referencia · sin filtros ni estrategia activa";
+      }
       const staleCount = allResults.filter(item => item.quote_is_fresh !== true).length;
       countNode.textContent = scopeLabel + " · mostrando " + topTen.length + " de " + filtered.length + " resultados" +
         (activeStrategies.length || filtersActive ? " · " + allResults.length + " snapshots en radar" : "") +
+        (referenceRows.length ? " · vista de referencia: " + referenceRows.length + " snapshots reales" +
+          (activeStrategies.length || filtersActive ? " (no cumplen todos los filtros)" : " (sin filtros activos)") : "") +
         (staleCount ? " · " + staleCount + " con cotización no actual (referencia)" : "");
-      renderRows(topTen);
+      renderRows(displayRows);
       renderFilterAlerts();
     }
     function setToggle(id, enabled) {
@@ -994,8 +1004,15 @@
           .filter(item => item && item.symbol !== "ERROR" && item.symbol !== "ERRORS");
         applyFilters();
         if (activeStrategyId) loadStrategies();
-      } catch (_) {
-        messageNode.textContent += " · No se pudieron cargar las cotizaciones; el estado del motor se actualizó correctamente.";
+      } catch (error) {
+        messageNode.textContent += " · Error al cargar o presentar el radar: " +
+          (error && error.message ? error.message : "error desconocido");
+        // Preserve the last real sample if a later refresh or a UI renderer fails.
+        if (allResults.length) {
+          countNode.textContent = "Última muestra disponible · " + allResults.length +
+            " snapshots reales · vista de referencia por error de actualización";
+          try { renderRows(allResults.slice(0, 10)); } catch (_) {}
+        }
       }
     }
 
@@ -1403,7 +1420,7 @@
       const left=65,right=910,step=(right-left)/valid.length,xAt=i=>left+step*(i+.5),priceTop=24,priceBottom=320,macdTop=342,macdBottom=405,volTop=430,volBottom=480;
       const livePrice=liveQuote&&Number.isFinite(Number(liveQuote.price))&&Number(liveQuote.price)>0?Number(liveQuote.price):null;
       const overlays=[ind.e3,ind.e9,ind.e20,ind.e50,ind.e200,ind.bbTop,ind.bbBot,ind.sar,ind.tp1,ind.tp2].flat().filter(Number.isFinite);
-      const min=Math.min(...allPrice),max=Math.max(...allPrice),span=max-min||1,yPrice=v=>priceBottom-(v-min)/span*(priceBottom-priceTop);
+      const allPrice=[...closes,...overlays,...(livePrice===null?[]:[livePrice])].filter(Number.isFinite);const min=Math.min(...allPrice),max=Math.max(...allPrice),span=max-min||1,yPrice=v=>priceBottom-(v-min)/span*(priceBottom-priceTop);
       for(let k=0;k<=5;k++){const y=priceTop+k*(priceBottom-priceTop)/5,val=max-k*span/5;add("line",{x1:left,y1:y,x2:right,y2:y,stroke:"#e2e7ec","stroke-width":.7});label(right+9,y+3,val.toFixed(2),"start");}
       add("line",{x1:right,y1:priceTop,x2:right,y2:priceBottom,stroke:"#aab4bf","stroke-width":.8});
       const bw=Math.max(1,Math.min(8,step*.48));
