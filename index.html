@@ -997,8 +997,15 @@
       // A compact batch avoids leaving the UI stuck while PostgreSQL serves per-symbol history.
       try {
         const selectedTimeframe = document.getElementById("scanner-timeframe").value;
-        const snapshotsResponse = await fetch("/api/snapshots/latest?limit=100&timeframe=" + encodeURIComponent(selectedTimeframe), {cache:"no-store"});
-        if (!snapshotsResponse.ok) throw new Error("snapshots_unavailable");
+        // The radar renders ten rows. Keep the API batch aligned with the visible
+        // page: each fresh row may require candle-derived RVOL/volume/EMA/MACD work.
+        // Asking for 100 caused unnecessary per-symbol database reads before any
+        // result could be painted, leaving the table apparently empty.
+        const snapshotsResponse = await fetch("/api/snapshots/latest?limit=10&timeframe=" + encodeURIComponent(selectedTimeframe), {cache:"no-store"});
+        if (!snapshotsResponse.ok) {
+          const failureBody = await snapshotsResponse.text().catch(() => "");
+          throw new Error("snapshots_http_" + snapshotsResponse.status + (failureBody ? ": " + failureBody.slice(0, 180) : ""));
+        }
         const snapshotPayload = await snapshotsResponse.json();
         allResults = (Array.isArray(snapshotPayload.results) ? snapshotPayload.results : [])
           .filter(item => item && item.symbol !== "ERROR" && item.symbol !== "ERRORS");
