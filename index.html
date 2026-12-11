@@ -848,10 +848,10 @@
         return volumeB - volumeA;
       });
       const topTen = filtered.slice(0, 10);
-      // If filters yield no candidates, keep real stored observations visible as
-      // reference rows. The count remains the true filtered count; these rows are
-      // explicitly labeled as reference data and are never represented as signals.
-      const referenceRows = (!filtersActive && !activeStrategies && !filtered.length) ? allResults.slice(0, 10) : [];
+      // Never leave the radar table visually stuck/empty when real snapshots exist.
+      // If no row passes the active filters, show up to 10 real quotes as reference
+      // rows while preserving the true filtered count (zero) and labeling them clearly.
+      const referenceRows = !filtered.length ? allResults.slice(0, 10) : [];
       const displayRows = filtered.length ? topTen : referenceRows;
       if (!activeStrategies.length && !filtersActive) {
         scopeLabel = "Vista de referencia · sin filtros ni estrategia activa";
@@ -860,7 +860,7 @@
       countNode.textContent = scopeLabel + " · mostrando " + topTen.length + " de " + filtered.length + " resultados" +
         (activeStrategies.length || filtersActive ? " · " + allResults.length + " snapshots en radar" : "") +
         (referenceRows.length ? " · vista de referencia: " + referenceRows.length + " snapshots reales" +
-          (activeStrategies.length || filtersActive ? " (no cumplen todos los filtros)" : " (sin filtros activos)") : "") +
+          (filtersActive || activeStrategies.length ? " (no cumplen todos los filtros; no son resultados coincidentes)" : " (sin filtros activos)") : "") +
         (staleCount ? " · " + staleCount + " con cotización no actual (referencia)" : "");
       renderRows(displayRows);
       renderFilterAlerts();
