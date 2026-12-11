@@ -50,6 +50,11 @@
     .results-table tr.quote-stale td:first-child{color:#8a5200;font-weight:700}
     .results-table td.ticker-bearish{color:#b42318;font-weight:800}
     .results-table td.ticker-bullish{color:#16703c;font-weight:800}
+    .news-flame{margin-left:7px;padding:2px 5px;border:1px solid #a84b24;border-radius:7px;background:#351b13;color:#ff8a42;font-size:15px;cursor:pointer}
+    .news-dialog{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:18px;background:#020914cc}
+    .news-dialog-card{width:min(620px,100%);max-height:85vh;overflow:auto;border:1px solid #315267;border-radius:14px;background:#0c1b29;color:#e5f0f7;padding:18px}
+    .news-article{padding:12px 0;border-top:1px solid #294253}
+    .news-article a{display:inline-block;margin-top:7px;color:#7fe4db;font-size:12px;font-weight:700}
     .chart-ticker-link{padding:0;border:0;background:transparent;color:#55dff0;font:inherit;font-weight:850;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.chart-ticker-link:hover{color:#8fffe7;text-shadow:0 0 12px #22d3ee55}
     thead th{padding:11px 10px;background:var(--head);border-top:1px solid var(--line);border-bottom:1px solid var(--line);color:#4a5e72;text-align:left;white-space:nowrap;font-size:10px}
     tbody td{height:43px;padding:10px;border-bottom:1px solid #e9eef3}
@@ -341,6 +346,9 @@
     const countNode = document.getElementById("result-count");
     const rowsNode = document.getElementById("result-rows");
     let allResults = [];
+    const scannerNewsBySymbol = new Map();
+    let scannerNewsRequestKey = "";
+    let scannerNewsRows = [];
     const filterIds = ["price-min","price-max","gap-min","gap-max","float-min","float-max","rvol-min","volume-min","volume-max","change-min","change-max"];
 
     function numericInput(id) {
