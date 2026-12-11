@@ -344,10 +344,26 @@
     const filterIds = ["price-min","price-max","gap-min","gap-max","float-min","float-max","rvol-min","volume-min","volume-max","change-min","change-max"];
 
     function numericInput(id) {
-      const raw = document.getElementById(id).value.trim();
+      const control = document.getElementById(id);
+      // A disabled control is not a filter, even if it retains an old value.
+      if (!control || control.disabled) return null;
+      const raw = String(control.value ?? "").trim();
       if (!raw) return null;
       const value = Number(raw);
       return Number.isFinite(value) ? value : null;
+    }
+
+    function filterIsActive(id) {
+      if (id === "gap-toggle") {
+        return document.getElementById("gap-toggle").getAttribute("aria-pressed") === "true" &&
+          (numericInput("gap-min") !== null || numericInput("gap-max") !== null);
+      }
+      if (id === "float-toggle") {
+        return document.getElementById("float-toggle").getAttribute("aria-pressed") === "true";
+      }
+      if (id === "macd-filter") return document.getElementById("macd-filter").value !== "any";
+      if (id === "ema-filter") return document.getElementById("ema-filter").value !== "any";
+      return numericInput(id) !== null;
     }
 
     function displayNumber(value, digits = 2) {
@@ -427,14 +443,14 @@
       alertPanel.classList.remove("alert-state-danger","alert-state-ok","alert-state-warn");
       const alerts = [];
       const pairs = [
-        {label:"Precio",min:"price-min",max:"price-max",enabled:true},
-        {label:"GAP",min:"gap-min",max:"gap-max",enabled:document.getElementById("gap-toggle").getAttribute("aria-pressed")==="true"},
-        {label:"FLOAT",min:"float-min",max:"float-max",enabled:document.getElementById("float-toggle").getAttribute("aria-pressed")==="true"},
-        {label:"Volumen acumulado desde 04:00 ET",min:"volume-min",max:"volume-max",enabled:true},
-        {label:"Cambio %",min:"change-min",max:"change-max",enabled:true}
+        {label:"Precio",min:"price-min",max:"price-max"},
+        {label:"GAP",min:"gap-min",max:"gap-max"},
+        {label:"FLOAT",min:"float-min",max:"float-max"},
+        {label:"Volumen acumulado desde 04:00 ET",min:"volume-min",max:"volume-max"},
+        {label:"Cambio %",min:"change-min",max:"change-max"}
       ];
       for (const pair of pairs) {
-        if (!pair.enabled) continue;
+        if (!filterIsActive(pair.min) && !filterIsActive(pair.max)) continue;
         const min=numericInput(pair.min), max=numericInput(pair.max);
         if (min!==null && max!==null && min>max) {
           alerts.push({severity:"error",title:"Conflicto directo · "+pair.label,
@@ -473,15 +489,13 @@
       const gapActive = document.getElementById("gap-toggle").getAttribute("aria-pressed")==="true";
       const floatActive = document.getElementById("float-toggle").getAttribute("aria-pressed")==="true";
       for (const id of filterIds) {
-        if ((id==="gap-min" || id==="gap-max") && !gapActive) continue;
-        if ((id==="float-min" || id==="float-max") && !floatActive) continue;
-        if (numericInput(id)!==null) active.push(id);
+        if (filterIsActive(id)) active.push(id);
       }
-      if (gapActive && (numericInput("gap-min")!==null || numericInput("gap-max")!==null)) active.push("gap-toggle");
-      // FLOAT ON without numeric bounds still requires a known FLOAT value in the current radar.
-      if (floatActive) active.push("float-toggle");
-      if (document.getElementById("macd-filter").value!=="any") active.push("macd-filter");
-      if (document.getElementById("ema-filter").value!=="any") active.push("ema-filter");
+      if (filterIsActive("gap-toggle")) active.push("gap-toggle");
+      // FLOAT ON intentionally requires known FLOAT even without MIN/MAX bounds.
+      if (filterIsActive("float-toggle")) active.push("float-toggle");
+      if (filterIsActive("macd-filter")) active.push("macd-filter");
+      if (filterIsActive("ema-filter")) active.push("ema-filter");
 
       const directConflict = pairs.some(pair => pair.enabled && numericInput(pair.min)!==null && numericInput(pair.max)!==null && numericInput(pair.min)>numericInput(pair.max));
       if (!allResults.length) {
@@ -565,10 +579,10 @@
             const knownFloat = diagnosticRows.length - unknownFloat;
             floatDiagnostic = "FLOAT ON: " + knownFloat + " con dato y " + unknownFloat + " desconocidos; ON exige FLOAT conocido incluso sin límites MIN/MAX. ";
           }
-          if (numericInput("rvol-min") !== null) countMissing("rvol", "RVOL");
-          if (numericInput("volume-min") !== null || numericInput("volume-max") !== null) countMissing("premarket_volume", "Volumen desde 04:00 ET");
-          if (document.getElementById("macd-filter").value !== "any") countMissing("macd", "MACD");
-          if (document.getElementById("ema-filter").value !== "any") {
+          if (filterIsActive("rvol-min")) countMissing("rvol", "RVOL");
+          if (filterIsActive("volume-min") || filterIsActive("volume-max")) countMissing("premarket_volume", "Volumen desde 04:00 ET");
+          if (filterIsActive("macd-filter")) countMissing("macd", "MACD");
+          if (filterIsActive("ema-filter")) {
             const missingEma = diagnosticRows.filter(row => !validNumber(row.ema20) || !validNumber(row.price)).length;
             if (missingEma) missing.push("EMA20/precio: " + missingEma + "/" + diagnosticRows.length + " sin dato");
           }
