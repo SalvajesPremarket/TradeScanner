@@ -1,4 +1,5 @@
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -84,6 +85,39 @@ class SnapshotStoreTests(unittest.TestCase):
         self.assertGreater(rows["STALE"]["quote_age_seconds"], 300)
         self.assertFalse(rows["UNKNOWN"]["quote_is_fresh"])
         self.assertIsNone(rows["UNKNOWN"]["quote_age_seconds"])
+
+    def test_collection_persists_fast_quote_batches_before_slowest_batch_finishes(self):
+        second_batch_started = threading.Event()
+        release_second_batch = threading.Event()
+        outcome = {}
+
+        def fetch(batch):
+            if batch[0] == "SYM100":
+                second_batch_started.set()
+                release_second_batch.wait(4)
+            return {
+                symbol: {"quote": {"lastPrice": 12.5}, "reference": {}}
+                for symbol in batch
+            }
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = SnapshotStore(Path(directory) / "snapshots.sqlite3")
+            def collect():
+                outcome["result"] = collect_snapshots(
+                    [f"SYM{i:03d}" for i in range(101)], store, fetch
+                )
+            worker = threading.Thread(target=collect)
+            worker.start()
+            self.assertTrue(second_batch_started.wait(2))
+            deadline = time.monotonic() + 2
+            while time.monotonic() < deadline and store.stats()["current_quote_count"] < 100:
+                time.sleep(0.01)
+            # The first 100 symbols must be visible while the last batch is still blocked.
+            self.assertEqual(store.stats()["current_quote_count"], 100)
+            release_second_batch.set()
+            worker.join(5)
+            self.assertFalse(worker.is_alive())
+            self.assertEqual(outcome["result"]["received_count"], 101)
 
     def test_collection_requires_symbols(self):
         with tempfile.TemporaryDirectory() as directory:
