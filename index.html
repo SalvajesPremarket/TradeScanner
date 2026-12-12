@@ -835,6 +835,38 @@
           "Temporalidad usada para calcular EMA20/MACD del scanner. La temporalidad propia de la estrategia se indica por separado.");
         rowsNode.appendChild(tr);
       }
+      scannerNewsRows = results.slice();
+      void loadScannerNews(results);
+    }
+
+    function showScannerNews(symbol, articles) {
+      const prior = document.getElementById("scanner-news-dialog"); if (prior) prior.remove();
+      const overlay = document.createElement("div"); overlay.id = "scanner-news-dialog"; overlay.className = "news-dialog";
+      overlay.setAttribute("role", "dialog"); overlay.setAttribute("aria-modal", "true");
+      const card = document.createElement("div"); card.className = "news-dialog-card";
+      const heading = document.createElement("h3"); heading.textContent = "\u{1F525} NOTICIAS - " + symbol; card.appendChild(heading);
+      const close = document.createElement("button"); close.type = "button"; close.className = "news-flame"; close.textContent = "Cerrar"; close.addEventListener("click", () => overlay.remove()); card.appendChild(close);
+      for (const article of articles) {
+        const item = document.createElement("section"); item.className = "news-article";
+        const title = document.createElement("h4"); title.textContent = article.title || "Noticia";
+        const meta = document.createElement("p"); const date = article.published_at ? new Date(article.published_at) : null;
+        meta.textContent = (article.publisher || "Fuente") + (date && !Number.isNaN(date.getTime()) ? " - " + date.toLocaleString() : "");
+        const link = document.createElement("a"); link.href = article.url; link.target = "_blank"; link.rel = "noopener noreferrer"; link.textContent = "Leer articulo original";
+        item.append(title, meta, link); card.appendChild(item);
+      }
+      if (!articles.length) { const note = document.createElement("p"); note.textContent = "No hay noticias recientes verificadas para este activo."; card.appendChild(note); }
+      overlay.appendChild(card); overlay.addEventListener("click", event => { if (event.target === overlay) overlay.remove(); }); document.body.appendChild(overlay);
+    }
+    async function loadScannerNews(results) {
+      const symbols = [...new Set((results || []).map(row => String(row.symbol || "").toUpperCase()).filter(Boolean))].slice(0, 20);
+      const missing = symbols.filter(symbol => !scannerNewsBySymbol.has(symbol)); if (!missing.length) return;
+      const key = missing.join(","); if (scannerNewsRequestKey === key) return; scannerNewsRequestKey = key;
+      try {
+        const response = await fetch("/api/news?symbols=" + encodeURIComponent(key), {cache:"no-store"});
+        const payload = await readJson(response);
+        for (const symbol of missing) scannerNewsBySymbol.set(symbol, Array.isArray(payload.results && payload.results[symbol]) ? payload.results[symbol] : []);
+        if (scannerNewsRows.length) renderRows(scannerNewsRows);
+      } catch (_) { } finally { scannerNewsRequestKey = ""; }
     }
 
     function hasActiveInterfaceFilters() {
