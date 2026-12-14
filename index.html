@@ -1540,7 +1540,7 @@
       if(settings.ema20)line(ind.e20,ind.vC,1.05,true);
       if(settings.ema9){line(ind.e9,ind.nC1,1.15);line(ind.e9,ind.nC2,.85,true);}
       if(settings.ema3){line(ind.e3,ind.tC1,.95);line(ind.e3,ind.tC2,.75,true);}
-      if(settings.targets){ind.tp1.forEach((v,i)=>{if(Number.isFinite(v))add("circle",{cx:xAt(i),cy:yPrice(v),r:2.4,fill:"#18212b",stroke:"#ffffff","stroke-width":.8});});ind.tp2.forEach((v,i)=>{if(Number.isFinite(v))add("circle",{cx:xAt(i),cy:yPrice(v),r:3.2,fill:"#18212b",stroke:"#ffffff","stroke-width":.9});});}
+
       label(left,14,"PRECIO · VELAS · BOLLINGER · EMA 20 / 50 / 200","start","#344454");
       const lowerLayer=document.createElementNS(ns,"g");lowerLayer.setAttribute("id","chart-lower-layer");svg.appendChild(lowerLayer);chartLowerLayer=lowerLayer;activeLayer=lowerLayer;
       const macdValues=[...macdLine,...macdSignal,...macdHist].filter(Number.isFinite),macdAbs=Math.max(1e-8,...macdValues.map(Math.abs)),macdMid=(macdTop+macdBottom)/2,macdY=v=>macdMid-(v/macdAbs)*(macdBottom-macdTop)*.46;
