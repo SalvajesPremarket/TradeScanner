@@ -279,14 +279,8 @@
 
 
         <div id="chart-message" class="tab-message">El gráfico mostrará únicamente velas que estén guardadas. No se inventarán precios.</div>
-        <div class="tools" id="chart-zoom-controls" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0">
-          <strong style="font-size:12px;color:#526170">AMPLIAR GRÁFICO</strong>
-          <button class="action" type="button" id="chart-zoom-x-in">Horizontal +</button><button class="action" type="button" id="chart-zoom-x-out">Horizontal −</button>
-          <button class="action" type="button" id="chart-zoom-y-in">Vertical +</button><button class="action" type="button" id="chart-zoom-y-out">Vertical −</button>
-          <button class="action" type="button" id="chart-zoom-reset">Restablecer</button>
-          <span id="chart-zoom-help" style="font-size:11px;color:#526170">Arrastra el gráfico para desplazarte.</span>
-        </div>
-        <svg id="chart-svg" viewBox="0 0 1000 500" width="100%" role="img" aria-label="Gráfico de velas de Schwab; usa los controles para ampliar y arrastra para desplazarte" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" style="display:block;min-height:420px;height:auto;max-height:720px;border:1px solid #cbd5df;background:#fff;margin-bottom:14px;touch-action:none;cursor:grab"><text x="500" y="160" text-anchor="middle" fill="#718096" font-size="14">Carga velas guardadas para mostrar el gráfico</text></svg>      </div>
+        <div id="chart-scale-hint" class="muted" style="margin:7px 0 9px;font-size:10px">Escala del precio: arrastra la barra derecha · Escala del tiempo: arrastra la barra inferior · Desplazar velas: arrastra el área del gráfico</div>
+        <svg id="chart-svg" viewBox="0 0 1000 500" width="100%" role="img" aria-label="Gráfico de velas de Schwab; escalas ajustables desde los ejes del precio y del tiempo" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" style="display:block;min-height:420px;height:auto;max-height:720px;border:1px solid #cbd5df;background:#fff;margin-bottom:14px;touch-action:none;cursor:crosshair"><text x="500" y="160" text-anchor="middle" fill="#718096" font-size="14">Carga velas guardadas para mostrar el gráfico</text></svg>      </div>
     </section>
 
 
@@ -1494,17 +1488,38 @@
     function changeChartZoom(axis,factor){
       chartZoom[axis]=Math.max(1,chartZoom[axis]*factor);if(chartZoom[axis]===1){if(axis==="x")chartZoom.panX=0;else chartZoom.panY=0;}applyChartZoom();
     }
-    document.getElementById("chart-zoom-x-in").addEventListener("click",()=>changeChartZoom("x",1.25));
-    document.getElementById("chart-zoom-x-out").addEventListener("click",()=>changeChartZoom("x",.8));
-    document.getElementById("chart-zoom-y-in").addEventListener("click",()=>changeChartZoom("y",1.25));
-    document.getElementById("chart-zoom-y-out").addEventListener("click",()=>changeChartZoom("y",.8));
-    document.getElementById("chart-zoom-reset").addEventListener("click",()=>{chartZoom.x=1;chartZoom.y=1;chartZoom.panX=0;chartZoom.panY=0;applyChartZoom();});
     const zoomSvg=document.getElementById("chart-svg");
-    zoomSvg.addEventListener("pointerdown",e=>{chartZoom.dragging=true;chartZoom.lastX=e.clientX;chartZoom.lastY=e.clientY;zoomSvg.setPointerCapture(e.pointerId);zoomSvg.style.cursor="grabbing";});
-    zoomSvg.addEventListener("pointermove",e=>{if(!chartZoom.dragging)return;const r=zoomSvg.getBoundingClientRect();chartZoom.panX=Math.max(-900,Math.min(900,chartZoom.panX+e.clientX-chartZoom.lastX));chartZoom.panY=Math.max(-450,Math.min(450,chartZoom.panY+e.clientY-chartZoom.lastY));chartZoom.lastX=e.clientX;chartZoom.lastY=e.clientY;applyChartZoom();});
-    const stopChartDrag=()=>{chartZoom.dragging=false;zoomSvg.style.cursor="grab";};
-    zoomSvg.addEventListener("pointerup",stopChartDrag);zoomSvg.addEventListener("pointercancel",stopChartDrag);zoomSvg.addEventListener("lostpointercapture",stopChartDrag);
-    zoomSvg.addEventListener("wheel",e=>{e.preventDefault();if(e.shiftKey)changeChartZoom("y",e.deltaY<0?1.1:.91);else changeChartZoom("x",e.deltaY<0?1.1:.91);},{passive:false});
+    const chartPointer={mode:null,lastX:0,lastY:0};
+    function chartSvgPoint(event){
+      const r=zoomSvg.getBoundingClientRect();
+      return {x:(event.clientX-r.left)/r.width*1000,y:(event.clientY-r.top)/r.height*500};
+    }
+    zoomSvg.addEventListener("pointerdown",event=>{
+      const p=chartSvgPoint(event);
+      chartPointer.mode=p.x>=910?"price":p.y>=484?"time":"pan";
+      chartPointer.lastX=event.clientX;chartPointer.lastY=event.clientY;
+      chartZoom.dragging=true;
+      zoomSvg.setPointerCapture(event.pointerId);
+      zoomSvg.style.cursor=chartPointer.mode==="price"?"ns-resize":chartPointer.mode==="time"?"ew-resize":"grabbing";
+      event.preventDefault();
+    });
+    zoomSvg.addEventListener("pointermove",event=>{
+      if(!chartZoom.dragging||!chartPointer.mode)return;
+      const dx=event.clientX-chartPointer.lastX,dy=event.clientY-chartPointer.lastY;
+      if(chartPointer.mode==="price"){
+        chartZoom.y=Math.max(1,Math.min(12,chartZoom.y*Math.exp(-dy*.009)));
+      }else if(chartPointer.mode==="time"){
+        chartZoom.x=Math.max(1,Math.min(20,chartZoom.x*Math.exp(-dx*.009)));
+      }else{
+        chartZoom.panX=Math.max(-900,Math.min(900,chartZoom.panX+dx));
+      }
+      chartPointer.lastX=event.clientX;chartPointer.lastY=event.clientY;
+      applyChartZoom();
+    });
+    const stopChartDrag=()=>{chartZoom.dragging=false;chartPointer.mode=null;zoomSvg.style.cursor="crosshair";};
+    zoomSvg.addEventListener("pointerup",stopChartDrag);
+    zoomSvg.addEventListener("pointercancel",stopChartDrag);
+    zoomSvg.addEventListener("lostpointercapture",stopChartDrag);
 
     function drawCandles(candles, liveQuote = null) {
       const svg=document.getElementById("chart-svg"),ns="http://www.w3.org/2000/svg",settings=emuSettings();
