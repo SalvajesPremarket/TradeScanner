@@ -267,12 +267,12 @@
           <label><input type="checkbox" data-emu-toggle="ema200" checked> EMA200</label>
           <label><input type="checkbox" data-emu-toggle="ema50" checked> EMA50</label>
           <label><input type="checkbox" data-emu-toggle="ema20" checked> EMA20</label>
-          <label><input type="checkbox" data-emu-toggle="ema9"> EMA9</label>
-          <label><input type="checkbox" data-emu-toggle="ema3"> EMA3</label>
-          <label><input type="checkbox" data-emu-toggle="sar"> PSAR</label>
-          <label><input type="checkbox" data-emu-toggle="candles"> Colorear velas</label>
-          <label><input type="checkbox" data-emu-toggle="cross"> Cruces 3/9</label>
-          <label><input type="checkbox" data-emu-toggle="targets"> Target Price</label>
+          <label><input type="checkbox" data-emu-toggle="ema9" checked> EMA9</label>
+          <label><input type="checkbox" data-emu-toggle="ema3" checked> EMA3</label>
+          <label><input type="checkbox" data-emu-toggle="sar" checked> PSAR</label>
+          <label><input type="checkbox" data-emu-toggle="candles" checked> Colorear velas</label>
+          <label><input type="checkbox" data-emu-toggle="cross" checked> Cruces 3/9</label>
+          <label><input type="checkbox" data-emu-toggle="targets" checked> Target Price</label>
           <label><input type="checkbox" data-emu-toggle="lastPriority" checked> Prioridad última</label>
           <label><input type="checkbox" data-emu-toggle="nested" checked> Medias anidadas</label>
           <label><input type="checkbox" data-emu-toggle="ema9Base" checked> Medias sobre EMA9</label>
@@ -288,7 +288,7 @@
           <button class="action" type="button" id="chart-zoom-reset">Restablecer</button>
           <span id="chart-zoom-help" style="font-size:11px;color:#526170">Arrastra el gráfico para desplazarte.</span>
         </div>
-        <svg id="chart-svg" viewBox="0 0 1000 500" width="100%" role="img" aria-label="Gráfico de velas de Schwab; usa los controles para ampliar y arrastra para desplazarte" style="display:block;min-height:260px;border:1px solid #d8e0e8;background:#fff;margin-bottom:14px;touch-action:none;cursor:grab"><text x="500" y="160" text-anchor="middle" fill="#718096" font-size="14">Carga velas guardadas para mostrar el gráfico</text></svg>      </div>
+        <svg id="chart-svg" viewBox="0 0 1000 500" width="100%" role="img" aria-label="Gráfico de velas de Schwab; usa los controles para ampliar y arrastra para desplazarte" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" style="display:block;min-height:420px;height:auto;max-height:720px;border:1px solid #cbd5df;background:#fff;margin-bottom:14px;touch-action:none;cursor:grab"><text x="500" y="160" text-anchor="middle" fill="#718096" font-size="14">Carga velas guardadas para mostrar el gráfico</text></svg>      </div>
     </section>
 
 
@@ -1399,7 +1399,7 @@
       return result;
     }
     function emuSettings() {
-      const defaults = {bb:true,ema200:true,ema50:true,ema20:true,ema9:false,ema3:false,sar:false,candles:false,cross:false,targets:false,lastPriority:true,nested:true,ema9Base:true,classicBB:true};
+      const defaults = {bb:true,ema200:true,ema50:true,ema20:true,ema9:true,ema3:true,sar:true,candles:true,cross:true,targets:true,lastPriority:true,nested:true,ema9Base:true,classicBB:true};
       const result = {};
       for (const [key,fallback] of Object.entries(defaults)) {
         const input = document.querySelector('[data-emu-toggle="' + key + '"]');
@@ -1542,7 +1542,7 @@
       const svg=document.getElementById("chart-svg"),ns="http://www.w3.org/2000/svg",settings=emuSettings();
       svg.replaceChildren();
       const add=(tag,attrs,textValue)=>{const el=document.createElementNS(ns,tag);for(const [key,value] of Object.entries(attrs||{}))if(value!=null)el.setAttribute(key,String(value));if(textValue!=null)el.textContent=textValue;svg.appendChild(el);return el;};
-      const label=(x,y,text,anchor="start",fill="#536170")=>add("text",{x,y,"text-anchor":anchor,fill,"font-size":10,"font-family":"Arial"},text);
+      const label=(x,y,text,anchor="start",fill="#536170")=>add("text",{x,y,"text-anchor":anchor,fill,"font-size":11,"font-family":"Arial, sans-serif","font-weight":500},text);
       if(!candles.length){add("text",{x:500,y:245,"text-anchor":"middle",fill:"#667085","font-size":14},"No hay velas reales guardadas para graficar");return;}
       const valid=candles.filter(c=>[c.open,c.high,c.low,c.close].every(v=>Number.isFinite(Number(v))));
       if(!valid.length){add("text",{x:500,y:245,"text-anchor":"middle",fill:"#667085","font-size":14},"Las velas no contienen OHLC válido");return;}
@@ -1551,20 +1551,20 @@
       const livePrice=liveQuote&&Number.isFinite(Number(liveQuote.price))&&Number(liveQuote.price)>0?Number(liveQuote.price):null;
       const overlays=[...(settings.ema3?[ind.e3]:[]),...(settings.ema9?[ind.e9]:[]),...(settings.ema20?[ind.e20]:[]),...(settings.ema50?[ind.e50]:[]),...(settings.ema200?[ind.e200]:[]),...(settings.bb?[ind.bbTop,ind.bbBot]:[]),...(settings.sar?[ind.sar]:[]),...(settings.targets?[ind.tp1,ind.tp2]:[])].flat().filter(Number.isFinite);
       const allPrice=[...closes,...overlays,...(livePrice===null?[]:[livePrice])].filter(Number.isFinite);const min=Math.min(...allPrice),max=Math.max(...allPrice),span=max-min||1,yPrice=v=>priceBottom-(v-min)/span*(priceBottom-priceTop);
-      for(let k=0;k<=5;k++){const y=priceTop+k*(priceBottom-priceTop)/5,val=max-k*span/5;add("line",{x1:left,y1:y,x2:right,y2:y,stroke:"#e2e7ec","stroke-width":.7});label(right+9,y+3,val.toFixed(2),"start");}
-      add("line",{x1:right,y1:priceTop,x2:right,y2:priceBottom,stroke:"#aab4bf","stroke-width":.8});
+      for(let k=0;k<=5;k++){const y=priceTop+k*(priceBottom-priceTop)/5,val=max-k*span/5;add("line",{x1:left,y1:y,x2:right,y2:y,stroke:"#d5dde6","stroke-width":.9});label(right+9,y+3,val.toFixed(2),"start");}
+      add("line",{x1:right,y1:priceTop,x2:right,y2:priceBottom,stroke:"#8f9eae","stroke-width":1});
       const bw=Math.max(1,Math.min(8,step*.48));
-      if(settings.cross)ind.cross.forEach((color,i)=>{if(color)add("rect",{x:left+i*step,y:priceTop,width:step,height:priceBottom-priceTop,fill:color,opacity:.62});});
-      valid.forEach((c,i)=>{const x=xAt(i),o=yPrice(Number(c.open)),cl=yPrice(Number(c.close)),hh=yPrice(Number(c.high)),ll=yPrice(Number(c.low)),color=settings.candles?ind.kColor[i]:(Number(c.close)>=Number(c.open)?"#15966b":"#d34b57");add("line",{x1:x,y1:hh,x2:x,y2:ll,stroke:color,"stroke-width":.8});add("rect",{x:x-bw/2,y:Math.min(o,cl),width:bw,height:Math.max(1,Math.abs(cl-o)),fill:color,stroke:color});});
+      if(settings.cross)ind.cross.forEach((color,i)=>{if(color)add("rect",{x:left+i*step,y:priceTop,width:step,height:priceBottom-priceTop,fill:color,opacity:.22});});
+      valid.forEach((c,i)=>{const x=xAt(i),o=yPrice(Number(c.open)),cl=yPrice(Number(c.close)),hh=yPrice(Number(c.high)),ll=yPrice(Number(c.low)),color=settings.candles?ind.kColor[i]:(Number(c.close)>=Number(c.open)?"#15966b":"#d34b57");add("line",{x1:x,y1:hh,x2:x,y2:ll,stroke:color,"stroke-width":1.15});add("rect",{x:x-bw/2,y:Math.min(o,cl),width:bw,height:Math.max(1.2,Math.abs(cl-o)),fill:color,stroke:color,"stroke-width":.7});});
       const line=(values,colors,width,skipEvery3=false,dash=null)=>{const paths=new Map();for(let i=1;i<values.length;i++){const a=values[i-1],b=values[i];if(!Number.isFinite(a)||!Number.isFinite(b)||(skipEvery3&&i%3===2))continue;const color=Array.isArray(colors)?colors[i]:colors;if(!color)continue;const segment="M"+xAt(i-1).toFixed(2)+" "+yPrice(a).toFixed(2)+" L"+xAt(i).toFixed(2)+" "+yPrice(b).toFixed(2);paths.set(color,(paths.get(color)||"")+segment);}for(const [color,path] of paths)add("path",{d:path,fill:"none",stroke:color,"stroke-width":width,"stroke-linejoin":"round","stroke-linecap":"round","stroke-dasharray":dash||null});};
-      if(settings.bb){line(ind.bbTop,"#718096",1.0,false,"5 4");line(ind.bbBot,"#718096",1.0,false,"5 4");}
+      if(settings.bb){line(ind.bbTop,"#718096",1.25,false,"6 4");line(ind.bbBot,"#718096",1.25,false,"6 4");}
       if(settings.ema200){line(ind.e200,ind.dC1,1.45);line(ind.e200,ind.dC2,1.0,true);}
       if(settings.ema50){line(ind.e50,ind.fC2,1.0);line(ind.e50,ind.fC1,1.35);line(ind.e50,ind.fC3,.85,true);}
       if(settings.ema20)line(ind.e20,ind.vC,1.05,true);
       if(settings.ema9){line(ind.e9,ind.nC1,1.15);line(ind.e9,ind.nC2,.85,true);}
       if(settings.ema3){line(ind.e3,ind.tC1,.95);line(ind.e3,ind.tC2,.75,true);}
-      if(settings.sar)ind.sar.forEach((v,i)=>{if(Number.isFinite(v))add("circle",{cx:xAt(i),cy:yPrice(v),r:2,fill:ind.sarC[i],stroke:ind.sarC[i]});});
-      if(settings.targets){ind.tp1.forEach((v,i)=>{if(Number.isFinite(v))add("circle",{cx:xAt(i),cy:yPrice(v),r:2.8,fill:"#000000"});});ind.tp2.forEach((v,i)=>{if(Number.isFinite(v))add("circle",{cx:xAt(i),cy:yPrice(v),r:4.4,fill:"#000000"});});}
+      if(settings.sar)ind.sar.forEach((v,i)=>{if(Number.isFinite(v))add("circle",{cx:xAt(i),cy:yPrice(v),r:2.2,fill:ind.sarC[i],stroke:"#ffffff","stroke-width":.7});});
+      if(settings.targets){ind.tp1.forEach((v,i)=>{if(Number.isFinite(v))add("circle",{cx:xAt(i),cy:yPrice(v),r:2.4,fill:"#18212b",stroke:"#ffffff","stroke-width":.8});});ind.tp2.forEach((v,i)=>{if(Number.isFinite(v))add("circle",{cx:xAt(i),cy:yPrice(v),r:3.2,fill:"#18212b",stroke:"#ffffff","stroke-width":.9});});}
       label(left,14,"PRECIO · VELAS · BOLLINGER · EMA 20 / 50 / 200","start","#344454");
       const macdValues=[...macdLine,...macdSignal,...macdHist].filter(Number.isFinite),macdAbs=Math.max(1e-8,...macdValues.map(Math.abs)),macdMid=(macdTop+macdBottom)/2,macdY=v=>macdMid-(v/macdAbs)*(macdBottom-macdTop)*.46;
       add("line",{x1:left,y1:macdMid,x2:right,y2:macdMid,stroke:"#aab4bf","stroke-width":.7,"stroke-dasharray":"3 3"});
