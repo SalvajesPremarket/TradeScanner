@@ -1478,14 +1478,15 @@
     const chartZoom={x:1,y:1,panX:0,panY:0,dragging:false,lastX:0,lastY:0};
     let chartPriceLayer=null,chartLowerLayer=null;
     function applyChartZoom(){
-      if(chartPriceLayer)chartPriceLayer.setAttribute("transform","translate(487 "+(172+chartZoom.panY)+") scale("+chartZoom.x+" "+chartZoom.y+") translate(-487 -172)");
+      if(chartPriceLayer)chartPriceLayer.setAttribute("transform","translate("+(487+chartZoom.panX)+" "+(172+chartZoom.panY)+") scale("+chartZoom.x+" "+chartZoom.y+") translate(-487 -172)");
       if(chartLowerLayer)chartLowerLayer.setAttribute("transform","translate("+(487+chartZoom.panX)+" 0) scale("+chartZoom.x+" 1) translate(-487 0)");
     }
     const zoomSvg=document.getElementById("chart-svg");
     const chartPointer={mode:null,lastX:0,lastY:0};
     function chartSvgPoint(event){
-      const r=zoomSvg.getBoundingClientRect();
-      return {x:(event.clientX-r.left)/r.width*1000,y:(event.clientY-r.top)/r.height*500};
+      const point=zoomSvg.createSVGPoint();point.x=event.clientX;point.y=event.clientY;
+      const local=point.matrixTransform(zoomSvg.getScreenCTM().inverse());
+      return {x:local.x,y:local.y};
     }
     zoomSvg.addEventListener("pointerdown",event=>{
       const p=chartSvgPoint(event);
