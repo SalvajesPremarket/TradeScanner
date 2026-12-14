@@ -269,7 +269,7 @@
           <label><input type="checkbox" data-emu-toggle="ema20" checked> EMA20</label>
           <label><input type="checkbox" data-emu-toggle="ema9" checked> EMA9</label>
           <label><input type="checkbox" data-emu-toggle="ema3" checked> EMA3</label>
-          <label><input type="checkbox" data-emu-toggle="sar" checked> PSAR</label>
+          <label><input type="checkbox" data-emu-toggle="sar"> PSAR</label>
           <label><input type="checkbox" data-emu-toggle="candles" checked> Colorear velas</label>
           <label><input type="checkbox" data-emu-toggle="cross" checked> Cruces 3/9</label>
           <label><input type="checkbox" data-emu-toggle="targets" checked> Target Price</label>
@@ -1399,7 +1399,7 @@
       return result;
     }
     function emuSettings() {
-      const defaults = {bb:true,ema200:true,ema50:true,ema20:true,ema9:true,ema3:true,sar:true,candles:true,cross:true,targets:true,lastPriority:true,nested:true,ema9Base:true,classicBB:true};
+      const defaults = {bb:true,ema200:true,ema50:true,ema20:true,ema9:true,ema3:true,sar:false,candles:true,cross:true,targets:true,lastPriority:true,nested:true,ema9Base:true,classicBB:true};
       const result = {};
       for (const [key,fallback] of Object.entries(defaults)) {
         const input = document.querySelector('[data-emu-toggle="' + key + '"]');
