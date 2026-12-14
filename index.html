@@ -269,7 +269,6 @@
           <label><input type="checkbox" data-emu-toggle="ema20" checked> EMA20</label>
           <label><input type="checkbox" data-emu-toggle="ema9" checked> EMA9</label>
           <label><input type="checkbox" data-emu-toggle="ema3" checked> EMA3</label>
-          <label><input type="checkbox" data-emu-toggle="candles" checked> Colorear velas</label>
           <label><input type="checkbox" data-emu-toggle="cross" checked> Cruces 3/9</label>
           <label><input type="checkbox" data-emu-toggle="targets" checked> Target Price</label>
           <label><input type="checkbox" data-emu-toggle="lastPriority" checked> Prioridad última</label>
@@ -1396,7 +1395,7 @@
       return result;
     }
     function emuSettings() {
-      const defaults = {bb:true,ema200:true,ema50:true,ema20:true,ema9:true,ema3:true,sar:false,candles:true,cross:true,targets:true,lastPriority:true,nested:true,ema9Base:true,classicBB:true};
+      const defaults = {bb:true,ema200:true,ema50:true,ema20:true,ema9:true,ema3:true,candles:false,cross:true,targets:true,lastPriority:true,nested:true,ema9Base:true,classicBB:true};
       const result = {};
       for (const [key,fallback] of Object.entries(defaults)) {
         const input = document.querySelector('[data-emu-toggle="' + key + '"]');
@@ -1441,40 +1440,20 @@
       for(let j=i;j>=Math.max(0,i-period+1);j--)if(flags[j])return true;
       return false;
     }
-    function emuPsar(highs,lows){
-      const n=highs.length,out=Array(n).fill(null);if(n<2)return out;
-      const upMove=highs[1]-highs[0],downMove=lows[0]-lows[1];
-      let up=upMove>downMove&&upMove>0,af=.02,ep=up?highs[1]:lows[1],sar=up?lows[0]:highs[0];
-      out[1]=sar;
-      for(let i=2;i<n;i++){
-        let next=sar+af*(ep-sar);
-        if(up){
-          next=Math.min(next,lows[i-1],lows[i-2]);
-          if(lows[i]<next){up=false;next=ep;ep=lows[i];af=.02;}
-          else if(highs[i]>ep){ep=highs[i];af=Math.min(.2,af+.02);}
-        }else{
-          next=Math.max(next,highs[i-1],highs[i-2]);
-          if(highs[i]>next){up=true;next=ep;ep=highs[i];af=.02;}
-          else if(lows[i]<ep){ep=lows[i];af=Math.min(.2,af+.02);}
-        }
-        out[i]=next;sar=next;
-      }
-      return out;
-    }
     function emuColorSeries(candles,settings){
       const n=candles.length,open=candles.map(c=>Number(c.open)),high=candles.map(c=>Number(c.high)),low=candles.map(c=>Number(c.low)),close=candles.map(c=>Number(c.close));
       const e3=emuEma(close,3),e9=emuEma(close,9),e20=emuEma(close,20),e50=emuEma(close,50),e200=emuEma(close,200),e150=emuEma(close,150),e170=emuEma(close,170),e23=emuEma(close,23),e2=emuEma(close,2),e3ema5=emuEma(e3,5);
       const sd=emuStd(close,20),sma20=emuSma(close,20),bbTop=e20.map((v,i)=>Number.isFinite(v)&&Number.isFinite(sd[i])?v+2*sd[i]:null),bbBot=e20.map((v,i)=>Number.isFinite(v)&&Number.isFinite(sd[i])?v-2*sd[i]:null);
       const m20de9=emuEma(e9,20),m50de9=emuEma(e9,50),m50de20=emuEma(e20,50),m170de20=emuEma(e20,170),m200de20=emuEma(e20,200),m150de50=emuEma(e50,150),m200de50=emuEma(e50,200);
-      const sar=emuPsar(high,low),crossUp=(x,y)=>emuEvents(x,y,"up"),crossDown=(x,y)=>emuEvents(x,y,"down"),crossAny=(x,y)=>emuEvents(x,y,"any");
+      const crossUp=(x,y)=>emuEvents(x,y,"up"),crossDown=(x,y)=>emuEvents(x,y,"down"),crossAny=(x,y)=>emuEvents(x,y,"any");
       const xE50M200=crossAny(e50,settings.nested?m200de50:e200),xE50M150=crossAny(e50,settings.nested?m150de50:e150),xE50M200Dn=crossDown(e50,settings.nested?m200de50:e200),xE50M150Dn=crossDown(e50,settings.nested?m150de50:e150),xE50M200Up=crossUp(e50,settings.nested?m200de50:e200),xE50M150Up=crossUp(e50,settings.nested?m150de50:e150);
       const xCloseE200=crossAny(close,e200),xCloseE50=crossAny(close,e50),xE9M50=crossAny(e9,settings.ema9Base?m50de9:e50),xE9M20=crossAny(e9,settings.ema9Base?m20de9:e20),xE3E9=crossAny(e3,e9);
       const xE20M50=crossAny(e20,settings.nested?m50de20:e50),xE20M170=crossAny(e20,settings.nested?m170de20:e170),xE20M200=crossAny(e20,settings.nested?m200de20:e200);
-      const xCloseBBTop=crossUp(close,bbTop),xCloseBBBot=crossDown(close,bbBot),xE3BBBot=crossUp(e3,bbBot),xE3BBTop=crossDown(e3,bbTop),xSarE23=crossDown(sar,e23),xE3E3EMA5=crossDown(e3,e3ema5);
-      const out={e3,e9,e20,e50,e200,bbTop,bbBot,sar,bbC1:[],bbC2:[],dC1:[],dC2:[],fC1:[],fC2:[],fC3:[],vC:[],nC1:[],nC2:[],tC1:[],tC2:[],sarC:[],kColor:[],cross:[],tp1:[],tp2:[],sd};
+      const xCloseBBTop=crossUp(close,bbTop),xCloseBBBot=crossDown(close,bbBot),xE3BBBot=crossUp(e3,bbBot),xE3BBTop=crossDown(e3,bbTop),xE3E3EMA5=crossDown(e3,e3ema5);
+      const out={e3,e9,e20,e50,e200,bbTop,bbBot,bbC1:[],bbC2:[],dC1:[],dC2:[],fC1:[],fC2:[],fC3:[],vC:[],nC1:[],nC2:[],tC1:[],tC2:[],cross:[],tp1:[],tp2:[],sd};
       for(let i=0;i<n;i++){
         const ready=Number.isFinite(e3[i])&&Number.isFinite(e9[i])&&Number.isFinite(e20[i])&&Number.isFinite(sd[i]);
-        const pushDefaults=()=>{out.bbC1.push("#000000");out.bbC2.push("#000000");out.dC1.push("#008000");out.dC2.push("#B38B00");out.fC1.push("#C0C000");out.fC2.push("#400000");out.fC3.push("#000000");out.vC.push("#006400");out.nC1.push("#C00000");out.nC2.push("#C00000");out.tC1.push("#008000");out.tC2.push("#008000");out.sarC.push("#008000");out.kColor.push(open[i]>close[i]?"#800000":"#006400");out.cross.push(null);out.tp1.push(null);out.tp2.push(null);};
+        const pushDefaults=()=>{out.bbC1.push("#000000");out.bbC2.push("#000000");out.dC1.push("#008000");out.dC2.push("#B38B00");out.fC1.push("#C0C000");out.fC2.push("#400000");out.fC3.push("#000000");out.vC.push("#006400");out.nC1.push("#C00000");out.nC2.push("#C00000");out.tC1.push("#008000");out.tC2.push("#008000");out.cross.push(null);out.tp1.push(null);out.tp2.push(null);};
         if(!ready){pushDefaults();continue;}
         const last=settings.lastPriority,nested=settings.nested,base9=settings.ema9Base;
         const bbCenter=settings.classicBB?sma20[i]:e20[i],bbUpperCond=Number.isFinite(bbCenter)?bbCenter+2*sd[i]:null,bbLowerCond=Number.isFinite(bbCenter)?bbCenter-2*sd[i]:null;
@@ -1495,14 +1474,6 @@
         out.tC1.push(tColS===1?"#00FF00":tColS===2?"#FF0000":tColS===3?"#0000FF":"#008000");
         const tP1=emuRecent(xE3E9,i,2)||tS2||tUpBot,tP4=e3[i]>bbTop[i]||tUpBot,tP5=e3[i]<bbBot[i]||tS2,tColP=last?(tP5?2:tP4?3:tP1?1:0):(tP1?1:tP4?3:tP5?2:0);
         out.tC2.push(tColP===1?"#B38B00":tColP===2?"#FF0000":tColP===3?"#00FF00":"#008000");
-        const sarBear=Number.isFinite(sar[i])&&close[i]<sar[i],sarCond1=(sar[i]<e20[i]&&sarBear)||(sarBear&&xSarE23[i]),sarCond3=sarBear&&sar[i]<e9[i],sarCol=last?(sarCond3?1:sarBear?2:sarCond1?1:0):(sarCond1?1:sarBear?2:0);
-        out.sarC.push(sarCol===1?"#FFA500":sarCol===2?"#FF0000":"#008000");
-        const kBull=open[i]<close[i],kBear=open[i]>close[i],kE9m1=e9[i]-.01*e9[i],kBetween=(e3[i]<close[i]&&e3[i]>e9[i])||(e3[i]>close[i]&&e3[i]<e9[i]);
-        const kC1=kBear&&e3[i]>e9[i]&&e9[i]>e20[i]&&close[i]>e3[i],kC2=kBull&&e3[i]<e9[i]&&e9[i]<e20[i]&&close[i]<e3[i],kM200=nested?m200de50[i]:e200[i],kG34=xE50M200[i]||high[i]>=bbTop[i]||low[i]<=bbBot[i],kC3=kBear&&kG34,kC4=kBull&&kG34;
-        const kIntPos=high[i]>=e3[i]&&e20[i]>=e50[i]&&e3[i]>=e9[i]&&e20[i]>=kE9m1&&e9[i]>=e50[i]&&e50[i]>=low[i],kIntPos2=high[i]>=e3[i]&&e3[i]>=e9[i]&&e20[i]>=kE9m1&&e20[i]>=low[i],kC5=kBull&&(kIntPos||kIntPos2||kBetween);
-        const kIntNeg=e50[i]<=high[i]&&e20[i]<=e50[i]&&e3[i]<=e9[i]&&e9[i]<=e50[i]&&e3[i]>=low[i]&&(e20[i]<=e9[i]||e20[i]<=kE9m1),kIntNeg2=e50[i]<=high[i]&&e3[i]>=low[i]&&(e3[i]<=e9[i]||xE3E3EMA5[i]),kAtrav=high[i]>e3[i]&&high[i]>e9[i]&&high[i]>e20[i]&&low[i]<e3[i]&&low[i]<e9[i]&&low[i]<e20[i],kC6=kBear&&(kIntNeg||kIntNeg2||kAtrav||kBetween);
-        const kCol=last?(kC6?3:kC5?4:kC4?4:kC3?3:kC2?2:kC1?1:0):(kC1?1:kC2?2:kC3?3:kC4?4:kC5?4:kC6?3:0);
-        out.kColor.push(kCol===1?"#FFC0CB":kCol===2?"#C0FFC0":kCol===3?"#FF0000":kCol===4?"#00DC00":kBear?"#800000":"#006400");
         out.cross.push(crossUp(e3,e9)[i]?"#C8E6C9":crossDown(e3,e9)[i]?"#FFCDD2":null);
         const tpBull=i>0&&((e3[i-1]<e9[i-1]&&e9[i]<e3[i])||(e9[i-1]<e20[i-1]&&e20[i]<e9[i])||(e9[i-1]<e50[i-1]&&e50[i]<e9[i])||(e9[i-1]<e200[i-1]&&e200[i]<e9[i])||(e20[i-1]<e50[i-1]&&e50[i]<e20[i])||(e20[i-1]<e200[i-1]&&e200[i]<e20[i])||(e50[i-1]<e200[i-1]&&e200[i]<e50[i]));
         const tpBear=i>0&&((e3[i-1]>e9[i-1]&&e9[i]>e3[i])||(e9[i-1]>e20[i-1]&&e20[i]>e9[i])||(e9[i-1]>e50[i-1]&&e50[i]>e9[i])||(e9[i-1]>e200[i-1]&&e200[i]>e9[i])||(e20[i-1]>e50[i-1]&&e50[i]>e20[i])||(e20[i-1]>e200[i-1]&&e200[i]>e20[i])||(e50[i-1]>e200[i-1]&&e200[i]>e50[i]));
@@ -1546,13 +1517,13 @@
       const ind=emuColorSeries(valid,settings),volumes=valid.map(c=>Math.max(0,Number(c.volume)||0)),closes=valid.map(c=>Number(c.close)),macdFast=emuEma(closes,12),macdSlow=emuEma(closes,26),macdLine=macdFast.map((v,i)=>Number.isFinite(v)&&Number.isFinite(macdSlow[i])?v-macdSlow[i]:null),macdSignal=emuEma(macdLine,9),macdHist=macdLine.map((v,i)=>Number.isFinite(v)&&Number.isFinite(macdSignal[i])?v-macdSignal[i]:null);
       const left=65,right=910,step=(right-left)/valid.length,xAt=i=>left+step*(i+.5),priceTop=24,priceBottom=320,macdTop=342,macdBottom=405,volTop=430,volBottom=480;
       const livePrice=liveQuote&&Number.isFinite(Number(liveQuote.price))&&Number(liveQuote.price)>0?Number(liveQuote.price):null;
-      const overlays=[...(settings.ema3?[ind.e3]:[]),...(settings.ema9?[ind.e9]:[]),...(settings.ema20?[ind.e20]:[]),...(settings.ema50?[ind.e50]:[]),...(settings.ema200?[ind.e200]:[]),...(settings.bb?[ind.bbTop,ind.bbBot]:[]),...(settings.sar?[ind.sar]:[]),...(settings.targets?[ind.tp1,ind.tp2]:[])].flat().filter(Number.isFinite);
+      const overlays=[...(settings.ema3?[ind.e3]:[]),...(settings.ema9?[ind.e9]:[]),...(settings.ema20?[ind.e20]:[]),...(settings.ema50?[ind.e50]:[]),...(settings.ema200?[ind.e200]:[]),...(settings.bb?[ind.bbTop,ind.bbBot]:[]),...(settings.targets?[ind.tp1,ind.tp2]:[])].flat().filter(Number.isFinite);
       const allPrice=[...closes,...overlays,...(livePrice===null?[]:[livePrice])].filter(Number.isFinite);const min=Math.min(...allPrice),max=Math.max(...allPrice),span=max-min||1,yPrice=v=>priceBottom-(v-min)/span*(priceBottom-priceTop);
       for(let k=0;k<=5;k++){const y=priceTop+k*(priceBottom-priceTop)/5,val=max-k*span/5;add("line",{x1:left,y1:y,x2:right,y2:y,stroke:"#d5dde6","stroke-width":.9});label(right+9,y+3,val.toFixed(2),"start");}
       add("line",{x1:right,y1:priceTop,x2:right,y2:priceBottom,stroke:"#8f9eae","stroke-width":1});
       const bw=Math.max(1,Math.min(8,step*.48));
       if(settings.cross)ind.cross.forEach((color,i)=>{if(color)add("rect",{x:left+i*step,y:priceTop,width:step,height:priceBottom-priceTop,fill:color,opacity:.22});});
-      valid.forEach((c,i)=>{const x=xAt(i),o=yPrice(Number(c.open)),cl=yPrice(Number(c.close)),hh=yPrice(Number(c.high)),ll=yPrice(Number(c.low)),color=settings.candles?ind.kColor[i]:(Number(c.close)>=Number(c.open)?"#15966b":"#d34b57");add("line",{x1:x,y1:hh,x2:x,y2:ll,stroke:color,"stroke-width":1.15});add("rect",{x:x-bw/2,y:Math.min(o,cl),width:bw,height:Math.max(1.2,Math.abs(cl-o)),fill:color,stroke:color,"stroke-width":.7});});
+      valid.forEach((c,i)=>{const x=xAt(i),o=yPrice(Number(c.open)),cl=yPrice(Number(c.close)),hh=yPrice(Number(c.high)),ll=yPrice(Number(c.low)),color=Number(c.close)>=Number(c.open)?"#15966b":"#d34b57";add("line",{x1:x,y1:hh,x2:x,y2:ll,stroke:color,"stroke-width":1.15});add("rect",{x:x-bw/2,y:Math.min(o,cl),width:bw,height:Math.max(1.2,Math.abs(cl-o)),fill:color,stroke:color,"stroke-width":.7});});
       const line=(values,colors,width,skipEvery3=false,dash=null)=>{const paths=new Map();for(let i=1;i<values.length;i++){const a=values[i-1],b=values[i];if(!Number.isFinite(a)||!Number.isFinite(b)||(skipEvery3&&i%3===2))continue;const color=Array.isArray(colors)?colors[i]:colors;if(!color)continue;const segment="M"+xAt(i-1).toFixed(2)+" "+yPrice(a).toFixed(2)+" L"+xAt(i).toFixed(2)+" "+yPrice(b).toFixed(2);paths.set(color,(paths.get(color)||"")+segment);}for(const [color,path] of paths)add("path",{d:path,fill:"none",stroke:color,"stroke-width":width,"stroke-linejoin":"round","stroke-linecap":"round","stroke-dasharray":dash||null});};
       if(settings.bb){line(ind.bbTop,"#718096",1.25,false,"6 4");line(ind.bbBot,"#718096",1.25,false,"6 4");}
       if(settings.ema200){line(ind.e200,ind.dC1,1.45);line(ind.e200,ind.dC2,1.0,true);}
