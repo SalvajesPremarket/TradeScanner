@@ -172,7 +172,7 @@ class SnapshotStore:
                 (key, encoded),
             )
 
-    def save(self, rows: list[dict[str, Any]]) -> int:
+    def save(self, rows: list[dict[str, Any]], *, publish_to_redis: bool = True) -> int:
         if not rows:
             return 0
         captured_at = datetime.now(timezone.utc).isoformat()
@@ -221,11 +221,13 @@ class SnapshotStore:
                 """,
                 history_records,
             )
-        # Redis is an optional live-data transport. Durable DB writes remain authoritative.
-        try:
-            publish_quote_batch(rows)
-        except Exception:
-            pass
+        # Manual scans may publish after persistence. The streaming writer disables
+        # this to avoid republishing batches consumed from its persistence queue.
+        if publish_to_redis:
+            try:
+                publish_quote_batch(rows)
+            except Exception:
+                pass
         return len(latest_records)
 
     def stats(self) -> dict[str, int | str | None]:
