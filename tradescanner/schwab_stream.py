@@ -15,7 +15,7 @@ import websockets
 from tradescanner.core import _number
 from tradescanner.float_provider import apply_cached_float
 from tradescanner.momentum_runtime import feed_quote_rows
-from tradescanner.live_cache import publish_alert
+from tradescanner.live_cache import enqueue_persistence_batch, publish_alert, publish_quote_batch
 from tradescanner.notifications import enqueue_confirmed_entry
 from tradescanner.schwab import _access_token, get_streamer_info, SchwabAPIError
 from tradescanner.snapshots import SnapshotStore
@@ -367,7 +367,15 @@ def _run_stream() -> None:
                         continue
                     store = SnapshotStore()
                     apply_cached_float(rows, store)
-                    store.save(rows)
+                    # Use a dedicated Redis Stream + independent Neon writer only after
+                    # the persistent queue has been provisioned and enabled in Render.
+                    if os.getenv("TRADESCANNER_ASYNC_PERSISTENCE_ENABLED", "").strip().lower() == "true":
+                        cache_ok = publish_quote_batch(rows)
+                        queue_ok = enqueue_persistence_batch(rows)
+                        if not cache_ok or not queue_ok:
+                            logger.error("Schwab quote batch not fully queued; cache_ok=%s persistence_queue_ok=%s rows=%s", cache_ok, queue_ok, len(rows))
+                    else:
+                        store.save(rows)
                     enabled = [
                         item for item in active_strategies(store)
                         if ("momentum" in str(item.get("name", "")).casefold() and item.get("language") == "python")
