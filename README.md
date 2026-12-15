@@ -88,3 +88,37 @@ El despliegue automático está deshabilitado en el servicio configurado; los de
 - No conservar documentación o pruebas que describan proveedores, autenticación, pantallas o contratos ya retirados; actualizarlas al comportamiento real.
 - No borrar módulos solo por su antigüedad o nombre: primero verificar el grafo de imports y las referencias desde la aplicación y los tests.
 - Ejecutar la suite automatizada después de cada cambio y no declarar un cambio validado mientras CI siga fallando.
+
+
+## Asynchronous Schwab quote persistence
+
+The live stream can be switched to a Redis Streams queue so the Schwab receive
+callback does not wait for Neon quote writes.
+
+Required Render environment on the web service:
+- `REDIS_URL`: existing live cache/PubSub connection.
+- `REDIS_PERSIST_URL`: a **separate persistent Redis/Valkey instance** dedicated to the quote queue.
+- `TRADESCANNER_ASYNC_PERSISTENCE_ENABLED=true`: enable only after the queue instance and writer Cron Job are ready.
+
+Create a Render Cron Job from this repository and branch
+`engine/automatic-scan-core` with:
+- Build command: `pip install -r requirements.txt`
+- Start command: `python -m tradescanner.persistence_worker`
+- Schedule: `*/1 * * * *`
+- Environment: `DATABASE_URL` and `REDIS_PERSIST_URL` (same dedicated queue URL as the web service).
+
+The worker reads up to `PERSIST_WORKER_MAX_BATCHES` stream entries per run
+(default 200), persists their rows in a single database batch, and acknowledges
+entries only after Neon commits. Failed jobs remain pending and are reclaimed
+after two minutes. Database writes are at-least-once; quote upserts and the
+historical sampling guard make retries safe.
+
+**Queue safety requirement:** use a dedicated Key Value instance configured
+with `noeviction` and persistence enabled. Do not point `REDIS_PERSIST_URL`
+at the current cache instance (`allkeys_lru`, persistence off): eviction or
+restart could discard unprocessed queue entries. The queue is deliberately
+separate from the low-latency, evictable quote cache.
+
+Until the dedicated queue and Cron Job are configured, leave
+`TRADESCANNER_ASYNC_PERSISTENCE_ENABLED` unset/false. The existing Neon
+persistence path remains active as a safe fallback.
