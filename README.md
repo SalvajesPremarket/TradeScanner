@@ -24,6 +24,7 @@ Los valores ausentes permanecen ausentes. El scanner no sustituye FLOAT por shar
 ## Rutas principales
 
 - `GET /health`: salud básica.
+- `WS /ws/market`: flujo autenticado por cookie de dispositivo activo; distribuye lotes de cotizaciones y alertas mediante Redis Pub/Sub cuando `REDIS_URL` está configurada.
 - `GET /api/status`: configuración y frescura de cotizaciones Schwab.
 - `GET /api/engine/status`: estado del worker, ciclo, cursor y métricas.
 - `GET /api/universe/status`: universo de símbolos.
