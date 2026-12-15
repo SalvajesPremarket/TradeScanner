@@ -1,6 +1,7 @@
 """Schwab Level One equities websocket feed with bounded rotating subscriptions."""
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -9,7 +10,7 @@ import time
 from typing import Any
 from datetime import datetime, timezone
 
-import websocket
+import websockets
 
 from tradescanner.core import _number
 from tradescanner.float_provider import apply_cached_float
@@ -23,10 +24,73 @@ from tradescanner.universe import load_symbol_universe
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 
+class _AsyncWebSocketApp:
+    """Async websockets transport isolated from FastAPI's event loop."""
+    def __init__(self, url: str, on_open, on_message, on_error, on_close) -> None:
+        self.url, self.on_open, self.on_message = url, on_open, on_message
+        self.on_error, self.on_close = on_error, on_close
+        self._loop = None
+        self._connection = None
+        self._send_lock = None
+
+    async def _send(self, data: str) -> None:
+        if self._connection is None:
+            raise RuntimeError("Schwab websocket is not connected")
+        if self._send_lock is None:
+            self._send_lock = asyncio.Lock()
+        async with self._send_lock:
+            await self._connection.send(data)
+
+    def send(self, data: str) -> None:
+        loop = self._loop
+        if loop is None or not loop.is_running():
+            raise RuntimeError("Schwab websocket event loop is unavailable")
+        asyncio.run_coroutine_threadsafe(self._send(data), loop).result(timeout=10)
+
+    def close(self) -> None:
+        if self._loop is None or self._connection is None or not self._loop.is_running():
+            return
+        try:
+            asyncio.run_coroutine_threadsafe(self._connection.close(), self._loop).result(timeout=5)
+        except Exception:
+            pass
+
+    def run_forever(self, ping_interval: int = 20, ping_timeout: int = 10) -> None:
+        asyncio.run(self._run(ping_interval, ping_timeout))
+
+    async def _run(self, ping_interval: int, ping_timeout: int) -> None:
+        close_code = None
+        try:
+            async with websockets.connect(
+                self.url, ping_interval=ping_interval, ping_timeout=ping_timeout,
+                close_timeout=5, open_timeout=20, max_size=2**20,
+            ) as connection:
+                self._loop = asyncio.get_running_loop()
+                self._connection = connection
+                self._send_lock = asyncio.Lock()
+                await asyncio.to_thread(self.on_open, self)
+                async for message in connection:
+                    await asyncio.to_thread(self.on_message, self, message)
+                close_code = connection.close_code
+        except Exception as exc:
+            try:
+                await asyncio.to_thread(self.on_error, self, exc)
+            except Exception:
+                pass
+            close_code = getattr(self._connection, "close_code", None)
+        finally:
+            try:
+                await asyncio.to_thread(self.on_close, self, close_code, None)
+            except Exception:
+                pass
+            self._connection = None
+            self._loop = None
+
+
 _FIELDS = [0, 1, 2, 3, 4, 5, 8, 10, 11, 12, 13, 15, 28, 36, 47, 48]
 _STOP = threading.Event()
 _THREAD: threading.Thread | None = None
-_ACTIVE_APP: websocket.WebSocketApp | None = None
+_ACTIVE_APP: _AsyncWebSocketApp | None = None
 
 
 def _next_retry_delay(current_delay: float, socket_uptime: float) -> float:
@@ -372,7 +436,7 @@ def _run_stream() -> None:
                 persist_status("disconnected", connected=False, authenticated=False, subscribed=False,
                                close_code=status_code)
 
-            app = websocket.WebSocketApp(url, on_open=on_open, on_message=on_message,
+            app = _AsyncWebSocketApp(url, on_open=on_open, on_message=on_message,
                                          on_error=on_error, on_close=on_close)
             global _ACTIVE_APP
             _ACTIVE_APP = app
