@@ -15,7 +15,8 @@ import websockets
 from tradescanner.core import _number
 from tradescanner.float_provider import apply_cached_float
 from tradescanner.momentum_runtime import feed_quote_rows
-from tradescanner.live_cache import enqueue_persistence_batch, publish_alert, publish_quote_batch
+from tradescanner.live_cache import publish_alert, publish_quote_batch
+from tradescanner.quote_batch_writer import enqueue_quote_batch, start_quote_batch_writer, stop_quote_batch_writer
 from tradescanner.notifications import enqueue_confirmed_entry
 from tradescanner.schwab import _access_token, get_streamer_info, SchwabAPIError
 from tradescanner.snapshots import SnapshotStore
@@ -165,6 +166,8 @@ def _run_stream() -> None:
             request_id = 0
             request_lock = threading.RLock()
             state_lock = threading.RLock()
+            last_status_persisted_at = 0.0
+            last_engine_status_persisted_at = 0.0
             state = {
                 "connected": False, "authenticated": False, "subscribed": False,
                 "subscription_batch": 1, "last_message_at": None,
@@ -172,6 +175,10 @@ def _run_stream() -> None:
             }
 
             def persist_status(status: str | None = None, **extra: Any) -> None:
+                nonlocal last_status_persisted_at
+                now = time.time()
+                if status == "receiving_quotes" and now - last_status_persisted_at < 60:
+                    return
                 with state_lock:
                     snapshot = dict(state)
                 snapshot.update(extra)
@@ -185,6 +192,7 @@ def _run_stream() -> None:
                 })
                 try:
                     SnapshotStore().set_state("schwab_stream_status", snapshot)
+                    last_status_persisted_at = now
                 except Exception as exc:
                     logger.warning("Schwab stream status persistence failed; error_type=%s", type(exc).__name__)
 
@@ -274,7 +282,7 @@ def _run_stream() -> None:
                     ws.close()
 
             def on_message(ws, message):
-                nonlocal current_batch_index, pending_batch_index, symbols, rotation_thread
+                nonlocal current_batch_index, pending_batch_index, symbols, rotation_thread, last_engine_status_persisted_at
                 try:
                     payload = json.loads(message)
                 except (TypeError, ValueError):
@@ -367,15 +375,15 @@ def _run_stream() -> None:
                         continue
                     store = SnapshotStore()
                     apply_cached_float(rows, store)
-                    # Use a dedicated Redis Stream + independent Neon writer only after
-                    # the persistent queue has been provisioned and enabled in Render.
-                    if os.getenv("TRADESCANNER_ASYNC_PERSISTENCE_ENABLED", "").strip().lower() == "true":
-                        cache_ok = publish_quote_batch(rows)
-                        queue_ok = enqueue_persistence_batch(rows)
-                        if not cache_ok or not queue_ok:
-                            logger.error("Schwab quote batch not fully queued; cache_ok=%s persistence_queue_ok=%s rows=%s", cache_ok, queue_ok, len(rows))
-                    else:
-                        store.save(rows)
+                    # Redis remains the best-effort live cache/PubSub layer.
+                    # A bounded in-process buffer coalesces the latest quote per
+                    # symbol and writes one batch to Neon every 60 seconds.
+                    cache_ok = publish_quote_batch(rows)
+                    if not cache_ok:
+                        logger.warning("Schwab quote cache publish failed; Neon batch buffer remains active")
+                    buffered = enqueue_quote_batch(rows)
+                    if buffered < len(rows):
+                        logger.warning("Some Schwab quote rows could not be buffered; rows=%s buffered=%s", len(rows), buffered)
                     enabled = [
                         item for item in active_strategies(store)
                         if ("momentum" in str(item.get("name", "")).casefold() and item.get("language") == "python")
@@ -431,11 +439,13 @@ def _run_stream() -> None:
                                    last_message_at=state["last_message_at"], received_quotes=quote_total,
                                    last_quote_count=len(rows), runtime_status=runtime_status,
                                    active_momentum_strategies=len(enabled))
-                    store.set_state("engine_status", {
-                        **(store.get_state("engine_status", {}) if isinstance(store.get_state("engine_status", {}), dict) else {}),
-                        "status": "streaming", "last_quote_received_at": datetime.now(timezone.utc).isoformat(),
-                        "received_count": len(rows), "provider": "schwab_stream",
-                    })
+                    if quote_at - last_engine_status_persisted_at >= 60:
+                        store.set_state("engine_status", {
+                            **(store.get_state("engine_status", {}) if isinstance(store.get_state("engine_status", {}), dict) else {}),
+                            "status": "streaming", "last_quote_received_at": datetime.now(timezone.utc).isoformat(),
+                            "received_count": len(rows), "provider": "schwab_stream",
+                        })
+                        last_engine_status_persisted_at = quote_at
 
             def on_error(ws, error):
                 logger.warning("Schwab stream socket error; error_type=%s", type(error).__name__)
@@ -499,6 +509,7 @@ def start_schwab_stream() -> None:
     enabled = os.getenv("TRADESCANNER_SCHWAB_STREAM_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
     if not enabled or (_THREAD is not None and _THREAD.is_alive()):
         return
+    start_quote_batch_writer()
     _STOP.clear()
     _THREAD = threading.Thread(target=_run_stream, name="schwab-levelone-stream", daemon=True)
     _THREAD.start()
@@ -515,3 +526,4 @@ def stop_schwab_stream() -> None:
     thread = _THREAD
     if thread is not None and thread.is_alive():
         thread.join(timeout=3)
+    stop_quote_batch_writer()
