@@ -308,7 +308,9 @@ class AppEntrypointTests(unittest.TestCase):
         self.assertIn('id="price-max" type="number" min="0" step="0.01" value="20"', html)
         self.assertIn('const minPrice = ignored("price-min") ? null : numericInput("price-min");', html)
         self.assertIn('const maxPrice = ignored("price-max") ? null : numericInput("price-max");', html)
-        self.assertIn('const referenceRows = (!filtersActive && !activeStrategies && !filtered.length) ? allResults.slice(0, 10) : [];', html)
+        self.assertIn('let sourceRows = [];', html)
+        self.assertIn('scopeLabel = "Sin filtros ni estrategia activa · tabla vacía";', html)
+        self.assertNotIn('const referenceRows =', html)
 
     def test_chart_is_integrated_into_scanner_and_standalone_tab_is_removed(self):
         html = (app_module.ROOT / "index.html").read_text(encoding="utf-8")
