@@ -90,35 +90,13 @@ El despliegue automático está deshabilitado en el servicio configurado; los de
 - Ejecutar la suite automatizada después de cada cambio y no declarar un cambio validado mientras CI siga fallando.
 
 
-## Asynchronous Schwab quote persistence
+## Schwab quote persistence batching
 
-The live stream can be switched to a Redis Streams queue so the Schwab receive
-callback does not wait for Neon quote writes.
+- Schwab stream updates are published immediately to the existing Redis cache/PubSub layer when `REDIS_URL` is available.
+- The backend coalesces pending stream updates in a bounded in-process map (latest quote per symbol) and writes one batch to Neon every 60 seconds.
+- Neon remains the durable source of truth; manual scans and historical candles keep their existing persistence paths.
+- If Neon is temporarily unavailable, the pending batch is retained in memory and retried on the next interval.
+- The in-memory batch is not a durable queue: a process crash or forced restart can lose quotes not yet flushed (normally no more than one interval). Redis remains evictable cache only and is not treated as a durable queue.
+- Optional interval override: `TRADESCANNER_QUOTE_PERSIST_INTERVAL_SECONDS` (default 60; allowed range 15–300 seconds).
 
-Required Render environment on the web service:
-- `REDIS_URL`: existing live cache/PubSub connection.
-- `REDIS_PERSIST_URL`: a **separate persistent Redis/Valkey instance** dedicated to the quote queue.
-- `TRADESCANNER_ASYNC_PERSISTENCE_ENABLED=true`: enable only after the queue instance and writer Cron Job are ready.
-
-Create a Render Cron Job from this repository and branch
-`engine/automatic-scan-core` with:
-- Build command: `pip install -r requirements.txt`
-- Start command: `python -m tradescanner.persistence_worker`
-- Schedule: `*/1 * * * *`
-- Environment: `DATABASE_URL` and `REDIS_PERSIST_URL` (same dedicated queue URL as the web service).
-
-The worker reads up to `PERSIST_WORKER_MAX_BATCHES` stream entries per run
-(default 200), persists their rows in a single database batch, and acknowledges
-entries only after Neon commits. Failed jobs remain pending and are reclaimed
-after two minutes. Database writes are at-least-once; quote upserts and the
-historical sampling guard make retries safe.
-
-**Queue safety requirement:** use a dedicated Key Value instance configured
-with `noeviction` and persistence enabled. Do not point `REDIS_PERSIST_URL`
-at the current cache instance (`allkeys_lru`, persistence off): eviction or
-restart could discard unprocessed queue entries. The queue is deliberately
-separate from the low-latency, evictable quote cache.
-
-Until the dedicated queue and Cron Job are configured, leave
-`TRADESCANNER_ASYNC_PERSISTENCE_ENABLED` unset/false. The existing Neon
-persistence path remains active as a safe fallback.
+The production web service should run a single instance for this embedded stream/writer design. If the service is scaled to multiple instances, move Schwab ingestion and quote persistence into a separately coordinated background worker before scaling.
