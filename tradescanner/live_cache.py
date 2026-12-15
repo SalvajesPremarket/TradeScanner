@@ -71,8 +71,8 @@ def publish_alert(payload: dict[str, Any]) -> bool:
         return False
 
 
-async def subscribe_quotes() -> AsyncIterator[list[dict[str, Any]]]:
-    """Yield quote batches from Redis Pub/Sub for async API/WebSocket consumers."""
+async def subscribe_events() -> AsyncIterator[dict[str, Any]]:
+    """Yield quote and alert events from Redis Pub/Sub for authenticated clients."""
     url = os.getenv("REDIS_URL", "").strip()
     if not url:
         return
@@ -82,7 +82,7 @@ async def subscribe_quotes() -> AsyncIterator[list[dict[str, Any]]]:
     )
     pubsub = client.pubsub()
     try:
-        await pubsub.subscribe(_QUOTE_CHANNEL)
+        await pubsub.subscribe(_QUOTE_CHANNEL, _ALERT_CHANNEL)
         async for message in pubsub.listen():
             if message.get("type") != "message":
                 continue
@@ -90,9 +90,12 @@ async def subscribe_quotes() -> AsyncIterator[list[dict[str, Any]]]:
                 payload = orjson.loads(message["data"])
             except (orjson.JSONDecodeError, TypeError):
                 continue
-            if isinstance(payload, list):
-                yield payload
+            channel = message.get("channel")
+            if channel == _QUOTE_CHANNEL and isinstance(payload, list):
+                yield {"type": "quotes", "data": payload}
+            elif channel == _ALERT_CHANNEL and isinstance(payload, dict):
+                yield {"type": "alert", "data": payload}
     finally:
-        await pubsub.unsubscribe(_QUOTE_CHANNEL)
+        await pubsub.unsubscribe(_QUOTE_CHANNEL, _ALERT_CHANNEL)
         await pubsub.aclose()
         await client.aclose()
