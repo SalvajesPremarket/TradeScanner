@@ -15,12 +15,8 @@ from redis.asyncio import Redis as AsyncRedis
 
 _QUOTE_CHANNEL = "tradescanner:quotes"
 _ALERT_CHANNEL = "tradescanner:alerts"
-_PERSIST_STREAM = "tradescanner:quotes:persist"
-_PERSIST_GROUP = "tradescanner-neon-writers"
 _client: redis.Redis | None = None
 _client_url: str | None = None
-_persist_client: redis.Redis | None = None
-_persist_url: str | None = None
 
 
 def _redis_client() -> redis.Redis | None:
@@ -58,29 +54,6 @@ def publish_quote_batch(rows: list[dict[str, Any]]) -> bool:
         pipe.expire("tradescanner:quotes:latest", 900)
         pipe.publish(_QUOTE_CHANNEL, orjson.dumps(rows))
         pipe.execute()
-        return True
-    except (redis.RedisError, OSError, ValueError, TypeError):
-        return False
-
-
-def enqueue_persistence_batch(rows: list[dict[str, Any]]) -> bool:
-    """Append a quote batch to a dedicated Redis Stream for the Neon writer."""
-    if not rows:
-        return True
-    global _persist_client, _persist_url
-    url = os.getenv("REDIS_PERSIST_URL", "").strip()
-    if not url:
-        return False
-    try:
-        if _persist_client is None or _persist_url != url:
-            if _persist_client is not None:
-                _persist_client.close()
-            _persist_client = redis.Redis.from_url(
-                url, decode_responses=False, socket_connect_timeout=1.0,
-                socket_timeout=1.0, health_check_interval=30,
-            )
-            _persist_url = url
-        _persist_client.xadd(_PERSIST_STREAM, {"payload": orjson.dumps(rows)})
         return True
     except (redis.RedisError, OSError, ValueError, TypeError):
         return False
