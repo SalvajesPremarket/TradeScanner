@@ -15,6 +15,7 @@ import websockets
 from tradescanner.core import _number
 from tradescanner.float_provider import apply_cached_float
 from tradescanner.momentum_runtime import feed_quote_rows
+from tradescanner.live_cache import publish_alert
 from tradescanner.notifications import enqueue_confirmed_entry
 from tradescanner.schwab import _access_token, get_streamer_info, SchwabAPIError
 from tradescanner.snapshots import SnapshotStore
@@ -402,6 +403,13 @@ def _run_stream() -> None:
                         })
                         for action in runtime_actions:
                             if action.get("action") == "ENTER":
+                                publish_alert({
+                                    "event": "strategy_entry",
+                                    "action": action,
+                                    "strategy_id": strategy.get("id"),
+                                    "strategy": strategy.get("name"),
+                                    "published_at": time.time(),
+                                })
                                 enqueue_confirmed_entry(action, strategy)
                     quote_at = time.time()
                     with state_lock:
