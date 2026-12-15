@@ -12,8 +12,10 @@ from datetime import datetime, timezone, timedelta
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query, Body, Request
+from fastapi import FastAPI, HTTPException, Query, Body, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, ORJSONResponse
+import orjson
+from urllib.parse import urlsplit
 
 from tradescanner.candles import CandleStore, normalize_price_history
 from tradescanner.db import DB_ERRORS, is_postgres
@@ -30,6 +32,7 @@ from tradescanner.retention import prune_expired_market_data
 from tradescanner.strategies import (active_strategy, active_strategies, delete_strategy, strategy_matches, list_strategies, save_strategy, set_strategy_enabled)
 from tradescanner.universe import UniverseUnavailableError, load_symbol_universe
 from tradescanner.schwab_stream import start_schwab_stream, stop_schwab_stream
+from tradescanner.live_cache import subscribe_events
 from tradescanner.oauth import router as oauth_router
 from tradescanner.schwab import (
     SchwabAPIError,
@@ -726,6 +729,50 @@ def release_device_session(request: Request):
     response = JSONResponse({"released": True})
     response.delete_cookie(key=_DEVICE_COOKIE, path="/", httponly=True, secure=request.url.scheme == "https", samesite="lax")
     return response
+
+@app.websocket("/ws/market")
+async def market_websocket(websocket: WebSocket):
+    """Stream quote batches and strategy alerts to the currently claimed device."""
+    origin = websocket.headers.get("origin")
+    if origin:
+        try:
+            if urlsplit(origin).netloc.lower() != websocket.headers.get("host", "").lower():
+                await websocket.close(code=1008)
+                return
+        except ValueError:
+            await websocket.close(code=1008)
+            return
+
+    device_id = websocket.cookies.get(_DEVICE_COOKIE, "")
+    try:
+        active = await asyncio.to_thread(SnapshotStore().get_state, _DEVICE_SESSION_KEY, None)
+    except Exception:
+        await websocket.close(code=1013)
+        return
+    if (
+        not isinstance(active, dict)
+        or not device_id
+        or not active.get("device_id")
+        or not hmac.compare_digest(str(active["device_id"]), device_id)
+    ):
+        await websocket.close(code=1008)
+        return
+    if not os.getenv("REDIS_URL", "").strip():
+        await websocket.close(code=1013)
+        return
+
+    await websocket.accept()
+    try:
+        async for event in subscribe_events():
+            await websocket.send_bytes(orjson.dumps(event))
+    except WebSocketDisconnect:
+        return
+    except Exception as exc:
+        logger.warning("Market websocket ended; error_type=%s", type(exc).__name__)
+        try:
+            await websocket.close(code=1011)
+        except Exception:
+            pass
 
 
 @app.get("/api/strategies")
