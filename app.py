@@ -13,7 +13,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Body, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, ORJSONResponse
 
 from tradescanner.candles import CandleStore, normalize_price_history
 from tradescanner.db import DB_ERRORS, is_postgres
@@ -216,7 +216,7 @@ async def lifespan(application: FastAPI):
             )
 
 
-app = FastAPI(title="TradeScanner", version="0.3.1", lifespan=lifespan)
+app = FastAPI(title="TradeScanner", version="0.3.1", lifespan=lifespan, default_response_class=ORJSONResponse)
 app.include_router(oauth_router)
 
 _DEVICE_SESSION_KEY = "tradescanner_single_active_device_v1"
