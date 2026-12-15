@@ -12,7 +12,7 @@ Scanner de acciones basado en cotizaciones e histórico de **Schwab**, con persi
 
 ## Proveedores y datos
 
-- **Schwab**: OAuth, cotizaciones, velas e histórico diario.
+- **Schwab**: OAuth, cotizaciones, velas e histórico diario; el stream Level One utiliza `websockets` asíncrono en un hilo dedicado.
 - **Massive**: FLOAT exclusivamente; se utiliza caché local y no se consulta al refrescar la tabla.
 - **Google News RSS**: titulares auxiliares con fecha publicada; no se inventan noticias.
 - **Nasdaq Trader**: universo público de símbolos.
@@ -55,6 +55,7 @@ Variables privadas de entorno:
 - `INFISICAL_SECRET_PATH` (opcional; predeterminado `/`)
 - `MASSIVE_API_KEY`
 - `DATABASE_URL` (PostgreSQL administrado; prioridad sobre SQLite)
+- `REDIS_URL` (opcional; Redis/Render Key Value para caché temporal de cotizaciones y Pub/Sub de cotizaciones/alertas; Neon sigue siendo la fuente durable)
 - `TRADESCANNER_DB_PATH` (SQLite local cuando no hay `DATABASE_URL`)
 - `TRADESCANNER_AUTO_SCAN_ENABLED` (predeterminado `false`)
 - `TRADESCANNER_SCAN_INTERVAL_SECONDS` (predeterminado 30; mínimo 10)
