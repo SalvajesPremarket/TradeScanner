@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from tradescanner.core import normalize_schwab_quotes
 from tradescanner.db import connect as db_connect, is_postgres
 from tradescanner.schwab import get_quotes
+from tradescanner.live_cache import publish_quote_batch
 
 DEFAULT_DB_PATH = Path(os.getenv("TRADESCANNER_DB_PATH", "data/tradescanner.sqlite3"))
 BATCH_SIZE = 100
@@ -220,6 +221,11 @@ class SnapshotStore:
                 """,
                 history_records,
             )
+        # Redis is an optional live-data transport. Durable DB writes remain authoritative.
+        try:
+            publish_quote_batch(rows)
+        except Exception:
+            pass
         return len(latest_records)
 
     def stats(self) -> dict[str, int | str | None]:
