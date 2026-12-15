@@ -1,0 +1,98 @@
+"""Optional Redis live-quote cache and Pub/Sub transport.
+
+Neon remains the durable source of truth. Redis is a best-effort,
+short-lived distribution layer: a Redis outage must never interrupt ingestion.
+"""
+from __future__ import annotations
+
+import os
+from collections.abc import AsyncIterator
+from typing import Any
+
+import orjson
+import redis
+from redis.asyncio import Redis as AsyncRedis
+
+_QUOTE_CHANNEL = "tradescanner:quotes"
+_ALERT_CHANNEL = "tradescanner:alerts"
+_client: redis.Redis | None = None
+_client_url: str | None = None
+
+
+def _redis_client() -> redis.Redis | None:
+    global _client, _client_url
+    url = os.getenv("REDIS_URL", "").strip()
+    if not url:
+        return None
+    if _client is None or _client_url != url:
+        if _client is not None:
+            try:
+                _client.close()
+            except Exception:
+                pass
+        _client = redis.Redis.from_url(
+            url, decode_responses=False, socket_connect_timeout=1.0,
+            socket_timeout=1.0, health_check_interval=30,
+        )
+        _client_url = url
+    return _client
+
+
+def publish_quote_batch(rows: list[dict[str, Any]]) -> bool:
+    """Cache current quotes and publish the batch; false means Redis is unavailable."""
+    if not rows:
+        return True
+    client = _redis_client()
+    if client is None:
+        return False
+    try:
+        pipe = client.pipeline(transaction=False)
+        for row in rows:
+            symbol = row.get("symbol")
+            if isinstance(symbol, str) and symbol.strip():
+                pipe.hset("tradescanner:quotes:latest", symbol.strip().upper(), orjson.dumps(row))
+        pipe.expire("tradescanner:quotes:latest", 900)
+        pipe.publish(_QUOTE_CHANNEL, orjson.dumps(rows))
+        pipe.execute()
+        return True
+    except (redis.RedisError, OSError, ValueError, TypeError):
+        return False
+
+
+def publish_alert(payload: dict[str, Any]) -> bool:
+    """Publish an alert event without making Redis a durable alert store."""
+    client = _redis_client()
+    if client is None:
+        return False
+    try:
+        client.publish(_ALERT_CHANNEL, orjson.dumps(payload))
+        return True
+    except (redis.RedisError, OSError, ValueError, TypeError):
+        return False
+
+
+async def subscribe_quotes() -> AsyncIterator[list[dict[str, Any]]]:
+    """Yield quote batches from Redis Pub/Sub for async API/WebSocket consumers."""
+    url = os.getenv("REDIS_URL", "").strip()
+    if not url:
+        return
+    client = AsyncRedis.from_url(
+        url, decode_responses=False, socket_connect_timeout=2.0,
+        socket_timeout=None, health_check_interval=30,
+    )
+    pubsub = client.pubsub()
+    try:
+        await pubsub.subscribe(_QUOTE_CHANNEL)
+        async for message in pubsub.listen():
+            if message.get("type") != "message":
+                continue
+            try:
+                payload = orjson.loads(message["data"])
+            except (orjson.JSONDecodeError, TypeError):
+                continue
+            if isinstance(payload, list):
+                yield payload
+    finally:
+        await pubsub.unsubscribe(_QUOTE_CHANNEL)
+        await pubsub.aclose()
+        await client.aclose()
