@@ -263,7 +263,7 @@ def _run_stream() -> None:
                     desired = set(get_stream_watchlist()[:max_symbols])
                     with state_lock:
                         to_remove = sorted(current_subscribed - desired - pending_remove)
-                        available = max_symbols - len(current_subscribed) - len(pending_add) + len(pending_remove)
+                        available = max_symbols - len(current_subscribed) - len(pending_add)
                         to_add = sorted(desired - current_subscribed - pending_add)[:max(0, available)]
                     try:
                         for offset in range(0, len(to_remove), 100):
