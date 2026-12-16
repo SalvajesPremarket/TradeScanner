@@ -261,8 +261,7 @@ def _run_stream() -> None:
                 while not _STOP.is_set() and not rotation_stop.wait(reconcile_seconds):
                     with state_lock:
                         authenticated = state["authenticated"]
-                        subscribed = state["subscribed"]
-                    if not authenticated or not subscribed:
+                    if not authenticated:
                         continue
                     desired = set(get_stream_watchlist()[:max_symbols])
                     with state_lock:
@@ -380,6 +379,11 @@ def _run_stream() -> None:
                                                authenticated=state["authenticated"], subscribed=bool(current_subscribed),
                                                subscribed_symbols=len(current_subscribed),
                                                subscription_error_code=str(code) if code is not None else None)
+                                if command == "SUBS":
+                                    # A rejected initial SUBS leaves no usable feed.
+                                    # Reconnect cleanly rather than staying authenticated but idle.
+                                    ws.close()
+                                    return
                                 continue
                             logger.info("Schwab stream subscription acknowledged; command=%s active_symbols=%s",
                                         command, len(current_subscribed))
