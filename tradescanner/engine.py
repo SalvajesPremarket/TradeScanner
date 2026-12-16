@@ -120,6 +120,29 @@ def _ema20_from_candles(candles: list[dict[str, Any]]) -> float | None:
         ema = alpha * close + (1.0 - alpha) * ema
     return round(ema, 4)
 
+def _macd_from_candles(candles: list[dict[str, Any]]) -> float | None:
+    """Calculate the MACD line from stored chronological candles."""
+    closes: list[float] = []
+    for candle in candles:
+        try:
+            value = float(candle.get("close"))
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(value) and value > 0:
+            closes.append(value)
+    if len(closes) < 26:
+        return None
+
+    def ema(values: list[float], period: int) -> float:
+        alpha = 2.0 / (period + 1.0)
+        current = values[0]
+        for value in values[1:]:
+            current = alpha * value + (1.0 - alpha) * current
+        return current
+
+    return round(ema(closes, 12) - ema(closes, 26), 6)
+
+
 def _fetch_history_in_background(
     symbol: str,
     fetcher: Callable[[str], dict[str, Any]],
@@ -996,6 +1019,37 @@ def run_scan_cycle(
                 }
                 apply_cached_float(latest_rows_for_float, target_store)
 
+            needs_local_derived = (
+                interface_filters.get("volume_min") is not None
+                or interface_filters.get("volume_max") is not None
+                or interface_filters.get("rvol_min") is not None
+                or interface_filters.get("macd_filter") != "any"
+                or interface_filters.get("ema_filter") != "any"
+            )
+            if needs_local_derived:
+                derived_store = CandleStore(target_store.path)
+                for row in latest_rows_for_float:
+                    if candidate_reasons(row, interface_filters, skip_indicators=True):
+                        continue
+                    symbol = str(row.get("symbol", "")).strip().upper()
+                    quote_stamp = row.get("quote_time_ms")
+                    if not symbol or not isinstance(quote_stamp, (int, float)):
+                        continue
+                    if interface_filters.get("volume_min") is not None or interface_filters.get("volume_max") is not None:
+                        row["premarket_volume"] = derived_store.premarket_volume(
+                            symbol, as_of_ms=quote_stamp
+                        )
+                    if interface_filters.get("rvol_min") is not None:
+                        rvol_metrics = derived_store.rvol(
+                            symbol, as_of_ms=quote_stamp,
+                            current_volume=row.get("volume"),
+                        )
+                        row["rvol"] = rvol_metrics.get("rvol")
+                    if interface_filters.get("macd_filter") != "any" or interface_filters.get("ema_filter") != "any":
+                        candles = derived_store.latest(symbol, limit=100)
+                        row["ema20"] = _ema20_from_candles(candles)
+                        row["macd"] = _macd_from_candles(candles)
+
             watchlist_state = refresh_stream_candidates(latest_rows_for_float, interface_filters)
             logger.info(
                 "Schwab dynamic watchlist refreshed from interface filters; filters_active=%s float_enabled=%s qualified=%s active_candidates=%s candidate_pool=%s expired=%s",
@@ -1058,7 +1112,9 @@ def run_scan_cycle(
             for strategy in enabled_strategies
         )
         interface_needs_history = (
-            interface_filters.get("rvol_min") is not None
+            interface_filters.get("volume_min") is not None
+            or interface_filters.get("volume_max") is not None
+            or interface_filters.get("rvol_min") is not None
             or interface_filters.get("macd_filter") != "any"
             or interface_filters.get("ema_filter") != "any"
         )
