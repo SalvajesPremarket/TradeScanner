@@ -113,7 +113,7 @@ def candidate_reasons(
             price, ema = _number(row.get("price")), _number(row.get("ema20"))
             if price is None or ema is None or (f["ema_filter"] == "above" and price <= ema) or (f["ema_filter"] == "below" and price >= ema):
                 reasons.append("ema_filter")
-    if f.get("rvol_min") is not None:
+    if not skip_indicators and f.get("rvol_min") is not None:
         value = _number(row.get("rvol"))
         if value is None or value < f["rvol_min"]:
             reasons.append("rvol_below_minimum_or_missing")
