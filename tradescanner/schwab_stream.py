@@ -299,7 +299,7 @@ def _run_stream() -> None:
                     ws.close()
 
             def on_message(ws, message):
-                nonlocal current_batch_index, pending_batch_index, symbols, rotation_thread, last_engine_status_persisted_at
+                nonlocal symbols, rotation_thread, last_engine_status_persisted_at
                 try:
                     payload = json.loads(message)
                 except (TypeError, ValueError):
@@ -335,42 +335,52 @@ def _run_stream() -> None:
                                 state["authenticated"] = True
                             logger.info("Schwab stream LOGIN accepted")
                             try:
-                                send_request(ws, "LEVELONE_EQUITIES", "SUBS", symbols)
+                                rid = send_request(ws, "LEVELONE_EQUITIES", "SUBS", symbols)
+                                with state_lock:
+                                    pending_add.update(symbols)
+                                    pending_requests[rid] = ("SUBS", list(symbols))
                             except Exception as exc:
                                 logger.error("Schwab stream initial SUBS send failed; error_type=%s", type(exc).__name__)
                                 ws.close()
                                 return
                             persist_status("authenticated", connected=True, authenticated=True, subscribed=False,
                                            subscription_pending=True, subscription_batch=1)
-                            if rotation_thread is None and len(batches) > 1:
+                            if rotation_thread is None:
                                 rotation_thread = threading.Thread(
                                     target=rotate_subscriptions, args=(ws,),
-                                    name="schwab-levelone-rotation", daemon=True,
+                                    name="schwab-levelone-watchlist", daemon=True,
                                 )
                                 rotation_thread.start()
-                        elif service == "LEVELONE_EQUITIES" and command in {"SUBS", "UNSUBS"}:
+                        elif service == "LEVELONE_EQUITIES" and command in {"SUBS", "ADD", "UNSUBS"}:
+                            request_key = str(request_id_value) if request_id_value is not None else ""
+                            with state_lock:
+                                pending = pending_requests.pop(request_key, None)
+                                if pending is not None:
+                                    pending_command, pending_symbols = pending
+                                    if pending_command in {"SUBS", "ADD"}:
+                                        pending_add.difference_update(pending_symbols)
+                                        if ok:
+                                            current_subscribed.update(pending_symbols)
+                                    elif pending_command == "UNSUBS":
+                                        pending_remove.difference_update(pending_symbols)
+                                        if ok:
+                                            current_subscribed.difference_update(pending_symbols)
+                                state["subscribed"] = bool(current_subscribed)
+                                state["subscribed_symbols"] = len(current_subscribed)
                             if not ok:
                                 logger.error("Schwab stream subscription rejected; command=%s code=%s request_id=%s",
                                              command, code, request_id_value)
                                 persist_status("subscription_error", connected=True,
-                                               authenticated=state["authenticated"], subscribed=False,
+                                               authenticated=state["authenticated"], subscribed=bool(current_subscribed),
+                                               subscribed_symbols=len(current_subscribed),
                                                subscription_error_code=str(code) if code is not None else None)
                                 continue
-                            if command == "SUBS":
-                                with state_lock:
-                                    if pending_batch_index is not None:
-                                        current_batch_index = pending_batch_index
-                                        pending_batch_index = None
-                                    symbols = batches[current_batch_index]
-                                    state["subscribed"] = True
-                                    state["subscription_batch"] = current_batch_index + 1
-                                logger.info("Schwab stream SUBS acknowledged; batch=%s/%s symbols=%s",
-                                            current_batch_index + 1, len(batches), len(symbols))
-                                persist_status("subscribed", connected=True, authenticated=True, subscribed=True,
-                                               subscription_pending=False, subscribed_symbols=len(symbols),
-                                               subscription_batch=current_batch_index + 1)
-                            else:
-                                logger.info("Schwab stream UNSUBS acknowledged; request_id=%s", request_id_value)
+                            logger.info("Schwab stream subscription acknowledged; command=%s active_symbols=%s",
+                                        command, len(current_subscribed))
+                            persist_status("subscribed", connected=True, authenticated=True,
+                                           subscribed=bool(current_subscribed), subscribed_symbols=len(current_subscribed),
+                                           subscription_pending=bool(pending_add or pending_remove),
+                                           watchlist_mode="dynamic_radar")
 
                 data_blocks = payload.get("data", [])
                 if not isinstance(data_blocks, list):
@@ -449,10 +459,10 @@ def _run_stream() -> None:
                         state["last_quote_at"] = quote_at
                         state["received_quotes"] += len(rows)
                         quote_total = state["received_quotes"]
-                        batch_index = current_batch_index
+                        active_symbol_count = len(current_subscribed)
                     persist_status("receiving_quotes", connected=True, authenticated=True,
-                                   subscribed=state["subscribed"], subscribed_symbols=len(symbols),
-                                   subscription_batch=batch_index + 1, last_quote_at=quote_at,
+                                   subscribed=state["subscribed"], subscribed_symbols=active_symbol_count,
+                                   watchlist_mode="dynamic_radar", last_quote_at=quote_at,
                                    last_message_at=state["last_message_at"], received_quotes=quote_total,
                                    last_quote_count=len(rows), runtime_status=runtime_status,
                                    active_momentum_strategies=len(enabled))
@@ -483,8 +493,8 @@ def _run_stream() -> None:
                                          on_error=on_error, on_close=on_close)
             global _ACTIVE_APP
             _ACTIVE_APP = app
-            logger.info("Schwab stream connecting; symbol_batches=%s rotation_seconds=%s",
-                        len(batches), rotation_seconds)
+            logger.info("Schwab stream connecting; initial_watchlist_symbols=%s max_symbols=%s reconcile_seconds=%s",
+                        len(symbols), max_symbols, reconcile_seconds)
             socket_started = time.monotonic()
             app.run_forever(ping_interval=20, ping_timeout=10)
             socket_uptime = time.monotonic() - socket_started
