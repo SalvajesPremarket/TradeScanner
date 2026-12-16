@@ -83,9 +83,7 @@ def candidate_reasons(
     if f["gap_enabled"]:
         check_range("gap_pct", "gap_min", "gap_max", "gap")
     volume = row.get("premarket_volume")
-    if volume is None:
-        volume = row.get("volume")
-    if f.get("volume_min") is not None or f.get("volume_max") is not None:
+    if not skip_indicators and (f.get("volume_min") is not None or f.get("volume_max") is not None):
         value = _number(volume)
         if value is None:
             reasons.append("missing_volume")
