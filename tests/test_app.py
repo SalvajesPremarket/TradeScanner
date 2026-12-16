@@ -302,10 +302,12 @@ class AppEntrypointTests(unittest.TestCase):
         self.assertIn("scannerEnrichmentInFlight", html)
         self.assertIn("_HISTORY_MAX_INFLIGHT = 4", (app_module.ROOT / "tradescanner" / "engine.py").read_text(encoding="utf-8"))
 
-    def test_radar_defaults_to_one_to_twenty_dollars_and_never_shows_out_of_filter_reference_rows(self):
+    def test_radar_has_no_hidden_price_defaults_and_only_applies_user_values(self):
         html = (app_module.ROOT / "index.html").read_text(encoding="utf-8")
-        self.assertIn('id="price-min" type="number" min="0" step="0.01" value="1"', html)
-        self.assertIn('id="price-max" type="number" min="0" step="0.01" value="20"', html)
+        self.assertIn('id="price-min" type="number" min="0" step="0.01" placeholder="MIN"', html)
+        self.assertIn('id="price-max" type="number" min="0" step="0.01" placeholder="MAX"', html)
+        self.assertNotIn('id="price-min" type="number" min="0" step="0.01" value="1"', html)
+        self.assertNotIn('id="price-max" type="number" min="0" step="0.01" value="20"', html)
         self.assertIn('const minPrice = ignored("price-min") ? null : numericInput("price-min");', html)
         self.assertIn('const maxPrice = ignored("price-max") ? null : numericInput("price-max");', html)
         self.assertIn('let sourceRows = [];', html)
