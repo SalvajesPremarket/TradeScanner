@@ -13,10 +13,10 @@ from typing import Any, Callable
 from tradescanner.candles import CandleStore, normalize_price_history
 from tradescanner.analyzer import analyze_candles
 from tradescanner.db import DB_ERRORS
-from tradescanner.float_provider import apply_cached_float, refresh_float_cache
+from tradescanner.float_provider import apply_cached_float, refresh_symbol_float
 from tradescanner.infisical_vault import is_configured as infisical_is_configured
 from tradescanner.snapshots import BATCH_SIZE, SnapshotStore, collect_snapshots
-from tradescanner.stream_watchlist import refresh_stream_candidates
+from tradescanner.stream_watchlist import candidate_reasons, has_active_filters, normalize_interface_filters, refresh_stream_candidates
 from tradescanner.schwab import SchwabAPIError, SchwabConfigurationError, get_all_time_daily_history, get_daily_history, get_price_history, get_quotes
 from tradescanner.universe import load_symbol_universe
 from tradescanner.strategies import active_strategies, is_momentum_trader_program, is_momentum_scan_program, strategy_matches
@@ -935,8 +935,16 @@ def run_scan_cycle(
             raise SchwabAPIError(
                 "Schwab returned no persistable quotes; the universe cursor was not advanced."
             )
-        # Massive is the sole external FLOAT provider; Schwab remains the quote provider.
-        float_provider_state = refresh_float_cache(target_store)
+        # FLOAT is an optional user-selected filter. Never refresh Massive's
+        # universe-wide cache automatically; request only a few symbols when the
+        # user has explicitly enabled FLOAT in the interface.
+        interface_filters = normalize_interface_filters(
+            target_store.get_state("interface_radar_filters", {})
+        )
+        float_enabled = interface_filters.get("float_enabled") is True
+        float_provider_state: dict[str, Any] = {
+            "status": "not_requested", "provider": "Massive", "rows_saved": 0,
+        }
         candle_state: dict[str, Any] = {
             "candle_symbol": None, "candles_saved": 0, "rvol": None,
             "rvol_sessions_used": 0, "candle_error": None, "float_symbol": None,
@@ -945,20 +953,66 @@ def run_scan_cycle(
             "targeted_float_provider_http_status": None,
             "targeted_float_cooldown_remaining_seconds": None,
         }
-        candle_state["float_error"] = float_provider_state.get("error")
         try:
             latest_rows_for_float = target_store.latest_for_symbols(batch)
             apply_cached_float(latest_rows_for_float, target_store)
-            watchlist_state = refresh_stream_candidates(latest_rows_for_float)
+
+            if float_enabled and has_active_filters(interface_filters):
+                # Apply every other selected quote filter first, then make at most
+                # five targeted FLOAT lookups per scan cycle. Missing FLOAT never
+                # causes a provider request unless the user enabled this filter.
+                float_candidates = [
+                    row for row in latest_rows_for_float
+                    if not candidate_reasons(
+                        row, interface_filters, skip_float=True, skip_indicators=True
+                    )
+                    and row.get("float_shares") is None
+                ]
+                float_candidates.sort(
+                    key=lambda row: row.get("volume")
+                    if isinstance(row.get("volume"), (int, float)) else -1,
+                    reverse=True,
+                )
+                requested_float = 0
+                for candidate in float_candidates[:5]:
+                    symbol = str(candidate.get("symbol", "")).strip().upper()
+                    if not symbol:
+                        continue
+                    attempt_key = "massive_float_symbol_attempt:" + symbol
+                    try:
+                        last_attempt = float(target_store.get_state(attempt_key, 0) or 0)
+                    except (TypeError, ValueError):
+                        last_attempt = 0
+                    if time.time() - last_attempt < 3600:
+                        continue
+                    target_store.set_state(attempt_key, time.time())
+                    float_result = refresh_symbol_float(target_store, symbol)
+                    if float_result.get("status") in {"updated", "cached"}:
+                        requested_float += 1
+                float_provider_state = {
+                    "status": "targeted" if requested_float else "waiting_for_selected_symbols",
+                    "provider": "Massive",
+                    "rows_saved": requested_float,
+                }
+                apply_cached_float(latest_rows_for_float, target_store)
+
+            watchlist_state = refresh_stream_candidates(latest_rows_for_float, interface_filters)
             logger.info(
-                "Schwab dynamic watchlist refreshed; qualified=%s active_candidates=%s candidate_pool=%s expired=%s",
+                "Schwab dynamic watchlist refreshed from interface filters; filters_active=%s float_enabled=%s qualified=%s active_candidates=%s candidate_pool=%s expired=%s",
+                has_active_filters(interface_filters), float_enabled,
                 watchlist_state["qualified"], watchlist_state["active_candidates"],
                 watchlist_state["candidate_pool"], watchlist_state["expired"],
             )
-            known_float = [row for row in latest_rows_for_float
-                           if isinstance(row.get("symbol"), str) and row.get("float_shares") is not None]
-            if known_float:
-                candidate = max(known_float, key=lambda row: row.get("volume") if isinstance(row.get("volume"), (int, float)) else -1)
+            known_float = [
+                row for row in latest_rows_for_float
+                if isinstance(row.get("symbol"), str) and row.get("float_shares") is not None
+            ]
+            if float_enabled and known_float:
+                candidate = max(
+                    known_float,
+                    key=lambda row: row.get("volume")
+                    if isinstance(row.get("volume"), (int, float)) else -1,
+                )
                 targeted_float_state = {
                     "status": "cached", "provider": "Massive",
                     "symbol": str(candidate["symbol"]).strip().upper(),
@@ -970,30 +1024,24 @@ def run_scan_cycle(
                 candle_state["float_shares"] = candidate.get("float_shares")
                 candle_state["float_as_of"] = candidate.get("float_as_of")
                 candle_state["float_source"] = candidate.get("float_source")
+            elif float_enabled:
+                targeted_float_state = {
+                    "status": "waiting_for_float_data", "provider": "Massive",
+                }
             else:
                 targeted_float_state = {
-                    "status": "not_available", "provider": "Massive",
-                    "detail": float_provider_state.get("error") or float_provider_state.get("status"),
+                    "status": "not_requested", "provider": "Massive",
                 }
         except Exception as exc:
             targeted_float_state = {
                 "status": "cache_unavailable", "provider": "local_cache",
                 "error": type(exc).__name__,
             }
-            logger.warning("Local FLOAT cache unavailable; error_type=%s", type(exc).__name__)
-        if float_provider_state.get("error"):
-            logger.warning(
-                "Scan cycle FLOAT provider=Massive refresh_status=%s rows_saved=%s cached_symbol=%s error_type=%s",
-                float_provider_state.get("status"), float_provider_state.get("rows_saved", 0),
-                targeted_float_state.get("symbol"), type(float_provider_state.get("error")).__name__,
-            )
-        else:
-            # Successful cache reads are normal operation, not errors. Avoid an
-            # error-field in this message so log collectors do not misclassify it.
+            logger.warning("Local FLOAT/watchlist processing failed; error_type=%s", type(exc).__name__)
+        if float_enabled and float_provider_state.get("status") == "targeted":
             logger.info(
-                "Scan cycle FLOAT provider=Massive refresh_status=%s rows_saved=%s cached_symbol=%s",
-                float_provider_state.get("status"), float_provider_state.get("rows_saved", 0),
-                targeted_float_state.get("symbol"),
+                "User-enabled FLOAT lookups provider=Massive targeted_symbols=%s",
+                float_provider_state.get("rows_saved", 0),
             )
 
         # Strategy evaluation covers the whole quote batch, so sampling history for
