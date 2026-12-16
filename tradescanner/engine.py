@@ -1061,7 +1061,7 @@ def run_scan_cycle(
                 row for row in latest_rows_for_float
                 if isinstance(row.get("symbol"), str) and row.get("float_shares") is not None
             ]
-            if float_enabled and known_float:
+            if known_float:
                 candidate = max(
                     known_float,
                     key=lambda row: row.get("volume")
