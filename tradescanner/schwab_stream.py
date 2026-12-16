@@ -90,7 +90,7 @@ class _AsyncWebSocketApp:
             self._loop = None
 
 
-_FIELDS = [0, 1, 2, 3, 4, 5, 8, 10, 11, 12, 13, 15, 28, 36, 47, 48]
+_FIELDS = [0, 1, 2, 3, 4, 5, 8, 10, 11, 12, 15, 18, 28, 29, 31, 33, 34, 35, 36, 42, 43, 44, 45]
 _STOP = threading.Event()
 _THREAD: threading.Thread | None = None
 _ACTIVE_APP: _AsyncWebSocketApp | None = None
@@ -128,9 +128,12 @@ def _normalise_stream_item(item: dict[str, Any]) -> dict[str, Any] | None:
         return None
     symbol = key.strip().upper()
     price = _number(fields.get("3"))
-    close = _number(fields.get("15"))
+    # LEVELONE_EQUITIES field IDs are service-specific: 12 is prior close,
+    # 18 is net change, 34/35 are quote/trade epoch-ms timestamps. Field 15
+    # is description and 47 is hard-to-borrow rate, not a timestamp.
+    close = _number(fields.get("12"))
     volume = _number(fields.get("8"))
-    stamp = _number(fields.get("47")) or _number(fields.get("10"))
+    stamp = _number(fields.get("35")) or _number(fields.get("34"))
     if price is None or price <= 0 or close is None or close <= 0 or stamp is None or stamp <= 0:
         return None
     age = time.time() - stamp / 1000
@@ -139,7 +142,7 @@ def _normalise_stream_item(item: dict[str, Any]) -> dict[str, Any] | None:
     gap = (price / close - 1) * 100
     return {
         "symbol": symbol, "price": price, "previous_close": close,
-        "change": _number(fields.get("28")),
+        "change": _number(fields.get("18")),
         "change_pct": ((price / close) - 1) * 100,
         "gap_pct": gap, "volume": volume, "float_shares": None, "rvol": None,
         "quote_time_ms": int(stamp), "quote_age_seconds": round(age, 3),
@@ -171,6 +174,9 @@ def _run_stream() -> None:
             pending_add: set[str] = set()
             pending_remove: set[str] = set()
             pending_requests: dict[str, tuple[str, list[str]]] = {}
+            # Schwab LEVELONE_EQUITIES sends change-only frames. Retain the
+            # latest field values per subscribed symbol before normalizing ticks.
+            stream_field_cache: dict[str, dict[str, Any]] = {}
             last_status_persisted_at = 0.0
             last_engine_status_persisted_at = 0.0
             state = {
@@ -393,10 +399,21 @@ def _run_stream() -> None:
                         continue
                     rows = []
                     for item in items:
-                        if isinstance(item, dict):
-                            row = _normalise_stream_item(item)
-                            if row:
-                                rows.append(row)
+                        if not isinstance(item, dict):
+                            continue
+                        key = item.get("key") or item.get("0")
+                        if not isinstance(key, str) or not key.strip():
+                            continue
+                        symbol = key.strip().upper()
+                        incoming = item.get("1") if isinstance(item.get("1"), dict) else {
+                            field: value for field, value in item.items() if str(field).isdigit()
+                        }
+                        cached_fields = stream_field_cache.setdefault(symbol, {})
+                        cached_fields.update(incoming)
+                        merged_item = {"key": symbol, "1": dict(cached_fields)}
+                        row = _normalise_stream_item(merged_item)
+                        if row:
+                            rows.append(row)
                     if not rows:
                         logger.debug("Schwab stream Level One block contained no valid quote rows")
                         continue
