@@ -102,6 +102,22 @@ def _next_retry_delay(current_delay: float, socket_uptime: float) -> float:
     return min(max(2.0, float(current_delay) * 2.0), 60.0)
 
 
+def _merge_stream_fields(
+    item: dict[str, Any], cache: dict[str, dict[str, Any]]
+) -> dict[str, Any] | None:
+    """Merge Schwab's change-only Level One frame into the symbol's last known fields."""
+    key = item.get("key") or item.get("0")
+    if not isinstance(key, str) or not key.strip():
+        return None
+    symbol = key.strip().upper()
+    incoming = item.get("1") if isinstance(item.get("1"), dict) else {
+        field: value for field, value in item.items() if str(field).isdigit()
+    }
+    cached = cache.setdefault(symbol, {})
+    cached.update(incoming)
+    return {"key": symbol, "1": dict(cached)}
+
+
 def _normalise_stream_item(item: dict[str, Any]) -> dict[str, Any] | None:
     key = item.get("key") or item.get("0")
     fields = item.get("1") if isinstance(item.get("1"), dict) else item
@@ -385,16 +401,9 @@ def _run_stream() -> None:
                     for item in items:
                         if not isinstance(item, dict):
                             continue
-                        key = item.get("key") or item.get("0")
-                        if not isinstance(key, str) or not key.strip():
+                        merged_item = _merge_stream_fields(item, stream_field_cache)
+                        if merged_item is None:
                             continue
-                        symbol = key.strip().upper()
-                        incoming = item.get("1") if isinstance(item.get("1"), dict) else {
-                            field: value for field, value in item.items() if str(field).isdigit()
-                        }
-                        cached_fields = stream_field_cache.setdefault(symbol, {})
-                        cached_fields.update(incoming)
-                        merged_item = {"key": symbol, "1": dict(cached_fields)}
                         row = _normalise_stream_item(merged_item)
                         if row:
                             rows.append(row)
