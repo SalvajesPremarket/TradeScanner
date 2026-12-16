@@ -32,6 +32,7 @@ from tradescanner.retention import prune_expired_market_data
 from tradescanner.strategies import (active_strategy, active_strategies, delete_strategy, strategy_matches, list_strategies, save_strategy, set_strategy_enabled)
 from tradescanner.universe import UniverseUnavailableError, load_symbol_universe
 from tradescanner.schwab_stream import start_schwab_stream, stop_schwab_stream
+from tradescanner.stream_watchlist import normalize_interface_filters
 from tradescanner.live_cache import subscribe_events
 from tradescanner.oauth import router as oauth_router
 from tradescanner.schwab import (
@@ -423,6 +424,22 @@ def test_massive_float(request: Request, symbol: str = Query("AAPL", min_length=
         "effective_date": result.get("effective_date"),
         "rows_saved": result.get("rows_saved", 0),
     }
+
+
+@app.post("/api/radar/filters")
+def update_radar_filters(payload: dict = Body(...)):
+    """Persist exactly the active browser filters used by the dynamic live watchlist."""
+    filters = normalize_interface_filters(payload)
+    store = SnapshotStore()
+    store.set_state("interface_radar_filters", filters)
+    return {"status": "saved", "filters": filters}
+
+
+@app.get("/api/radar/filters")
+def get_radar_filters():
+    """Return the last explicitly submitted browser filter configuration."""
+    raw = SnapshotStore().get_state("interface_radar_filters", {})
+    return {"filters": normalize_interface_filters(raw)}
 
 
 @app.get("/api/engine/status")
