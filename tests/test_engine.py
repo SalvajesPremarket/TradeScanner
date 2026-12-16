@@ -367,8 +367,6 @@ class AutomaticEngineTests(unittest.TestCase):
                 "SCHWAB_CLIENT_ID": "test-id",
                 "SCHWAB_CLIENT_SECRET": "test-secret",
                 "SCHWAB_REFRESH_TOKEN": "test-refresh",
-            }), patch("tradescanner.engine.refresh_float_cache", return_value={
-                "status": "cached", "provider": "Massive", "rows_saved": 0,
             }):
                 run_scan_cycle(
                     store,
@@ -403,8 +401,6 @@ class AutomaticEngineTests(unittest.TestCase):
                 "SCHWAB_CLIENT_ID": "test-id",
                 "SCHWAB_CLIENT_SECRET": "test-secret",
                 "SCHWAB_REFRESH_TOKEN": "test-refresh",
-            }), patch("tradescanner.engine.refresh_float_cache", return_value={
-                "status": "cached", "provider": "Massive", "rows_saved": 0
             }):
                 result = run_scan_cycle(
                     store, universe_loader=lambda: {"symbols": ["AAPL"]}, quote_fetcher=fetch
@@ -550,11 +546,11 @@ class AutomaticEngineTests(unittest.TestCase):
                 }
 
             float_rows = [
-                {"symbol": "AAPL", "price": 11.0, "volume": 100, "float_shares": None},
+                {"symbol": "AAPL", "price": 11.0, "volume": 100, "float_shares": 123456.0, "float_source": "massive", "float_as_of": "2026-10-01"},
                 {"symbol": "MSFT", "price": 21.0, "volume": 50, "float_shares": 999999.0},
             ]
             candle_rows = [
-                {"symbol": "AAPL", "price": 11.0, "volume": 100, "float_shares": None},
+                {"symbol": "AAPL", "price": 11.0, "volume": 100, "float_shares": 123456.0, "float_source": "massive", "float_as_of": "2026-10-01"},
                 {"symbol": "MSFT", "price": 21.0, "volume": 50, "float_shares": 999999.0},
             ]
             fresh_rows = [
@@ -567,9 +563,7 @@ class AutomaticEngineTests(unittest.TestCase):
                 "SCHWAB_REFRESH_TOKEN": "test-refresh",
             }), patch.object(store, "latest_for_symbols", side_effect=[
                 float_rows, candle_rows, fresh_rows
-            ]), patch("tradescanner.engine.refresh_float_cache", return_value={
-                "status": "cached", "provider": "Massive", "rows_saved": 0
-            }):
+            ])):
                 result = run_scan_cycle(
                     store,
                     universe_loader=lambda: {"symbols": ["AAPL", "MSFT"]},
