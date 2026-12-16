@@ -44,7 +44,7 @@ class StreamWatchlistTests(unittest.TestCase):
 
     def test_only_explicit_price_filter_is_applied(self):
         filters = normalize_interface_filters({"price_min": 20})
-        self.assertEqual(candidate_reasons(row("WIDE")), [])
+        self.assertEqual(candidate_reasons(row("WIDE"), filters), [])
         self.assertEqual(candidate_reasons(row("LOW", price=19), filters), ["price_below_minimum"])
         # No hidden GAP, price ceiling, volume floor, change floor or FLOAT ceiling.
         self.assertEqual(candidate_reasons(row("WIDE"), filters), [])
