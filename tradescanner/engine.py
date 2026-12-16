@@ -16,6 +16,7 @@ from tradescanner.db import DB_ERRORS
 from tradescanner.float_provider import apply_cached_float, refresh_float_cache
 from tradescanner.infisical_vault import is_configured as infisical_is_configured
 from tradescanner.snapshots import BATCH_SIZE, SnapshotStore, collect_snapshots
+from tradescanner.stream_watchlist import refresh_stream_candidates
 from tradescanner.schwab import SchwabAPIError, SchwabConfigurationError, get_all_time_daily_history, get_daily_history, get_price_history, get_quotes
 from tradescanner.universe import load_symbol_universe
 from tradescanner.strategies import active_strategies, is_momentum_trader_program, is_momentum_scan_program, strategy_matches
@@ -948,6 +949,12 @@ def run_scan_cycle(
         try:
             latest_rows_for_float = target_store.latest_for_symbols(batch)
             apply_cached_float(latest_rows_for_float, target_store)
+            watchlist_state = refresh_stream_candidates(latest_rows_for_float)
+            logger.info(
+                "Schwab dynamic watchlist refreshed; qualified=%s active_candidates=%s candidate_pool=%s expired=%s",
+                watchlist_state["qualified"], watchlist_state["active_candidates"],
+                watchlist_state["candidate_pool"], watchlist_state["expired"],
+            )
             known_float = [row for row in latest_rows_for_float
                            if isinstance(row.get("symbol"), str) and row.get("float_shares") is not None]
             if known_float:
