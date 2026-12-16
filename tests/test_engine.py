@@ -563,7 +563,7 @@ class AutomaticEngineTests(unittest.TestCase):
                 "SCHWAB_REFRESH_TOKEN": "test-refresh",
             }), patch.object(store, "latest_for_symbols", side_effect=[
                 float_rows, candle_rows, fresh_rows
-            ])):
+            ]):
                 result = run_scan_cycle(
                     store,
                     universe_loader=lambda: {"symbols": ["AAPL", "MSFT"]},
