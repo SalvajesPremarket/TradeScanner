@@ -20,6 +20,7 @@ from tradescanner.quote_batch_writer import enqueue_quote_batch, start_quote_bat
 from tradescanner.notifications import enqueue_confirmed_entry
 from tradescanner.schwab import _access_token, get_streamer_info, SchwabAPIError
 from tradescanner.snapshots import SnapshotStore
+from tradescanner.stream_watchlist import get_stream_watchlist
 from tradescanner.strategies import active_strategies, is_momentum_trader_program
 from tradescanner.universe import load_symbol_universe
 
@@ -153,19 +154,23 @@ def _run_stream() -> None:
         rotation_stop = threading.Event()
         rotation_thread: threading.Thread | None = None
         try:
-            batches = _symbol_batches()
-            if not batches:
-                raise RuntimeError("Schwab stream has no symbols to subscribe")
             try:
-                rotation_seconds = max(15, min(900, int(os.getenv("TRADESCANNER_STREAM_ROTATION_SECONDS", "60"))))
+                max_symbols = max(1, min(500, int(os.getenv("TRADESCANNER_STREAM_MAX_SYMBOLS", "500"))))
             except (TypeError, ValueError):
-                rotation_seconds = 60
-            current_batch_index = 0
-            pending_batch_index: int | None = None
-            symbols = batches[current_batch_index]
+                max_symbols = 500
+            symbols = get_stream_watchlist()[:max_symbols]
+            if not symbols:
+                logger.info("Schwab dynamic stream waiting for REST radar candidates")
+                _STOP.wait(5)
+                continue
+            reconcile_seconds = max(2, min(30, int(os.getenv("TRADESCANNER_STREAM_RECONCILE_SECONDS", "5"))))
             request_id = 0
             request_lock = threading.RLock()
             state_lock = threading.RLock()
+            current_subscribed: set[str] = set()
+            pending_add: set[str] = set()
+            pending_remove: set[str] = set()
+            pending_requests: dict[str, tuple[str, list[str]]] = {}
             last_status_persisted_at = 0.0
             last_engine_status_persisted_at = 0.0
             state = {
@@ -185,9 +190,11 @@ def _run_stream() -> None:
                 snapshot.update({
                     "status": status or ("connected" if snapshot.get("connected") else "disconnected"),
                     "provider": "Schwab Level One websocket",
-                    "universe_symbols": sum(len(batch) for batch in batches),
-                    "subscription_batches": len(batches),
-                    "rotation_seconds": rotation_seconds,
+                    "universe_symbols": len(symbols),
+                    "subscription_batches": 1,
+                    "watchlist_mode": "dynamic_radar",
+                    "reconcile_seconds": reconcile_seconds,
+                    "subscribed_symbols": len(current_subscribed),
                     "updated_at": time.time(),
                 })
                 try:
@@ -246,28 +253,38 @@ def _run_stream() -> None:
                 logger.info("Schwab stream LOGIN request sent; request_id=%s", rid)
 
             def rotate_subscriptions(ws) -> None:
-                nonlocal current_batch_index, pending_batch_index, symbols
-                while not _STOP.is_set() and not rotation_stop.wait(rotation_seconds):
+                """Reconcile the acknowledged Schwab subscription set with the live radar watchlist."""
+                while not _STOP.is_set() and not rotation_stop.wait(reconcile_seconds):
                     with state_lock:
                         authenticated = state["authenticated"]
                         subscribed = state["subscribed"]
-                    if not authenticated or not subscribed or len(batches) < 2:
+                    if not authenticated or not subscribed:
                         continue
-                    old_index = current_batch_index
-                    next_index = (old_index + 1) % len(batches)
-                    old_symbols = batches[old_index]
-                    new_symbols = batches[next_index]
-                    try:
-                        send_request(ws, "LEVELONE_EQUITIES", "UNSUBS", old_symbols)
-                        send_request(ws, "LEVELONE_EQUITIES", "SUBS", new_symbols)
-                    except Exception as exc:
-                        logger.warning("Schwab stream rotation send failed; error_type=%s", type(exc).__name__)
-                        return
+                    desired = set(get_stream_watchlist()[:max_symbols])
                     with state_lock:
-                        pending_batch_index = next_index
-                        state["subscribed"] = False
-                    logger.info("Schwab stream rotation requested; from_batch=%s to_batch=%s symbols=%s",
-                                old_index + 1, next_index + 1, len(new_symbols))
+                        to_remove = sorted(current_subscribed - desired - pending_remove)
+                        available = max_symbols - len(current_subscribed) - len(pending_add) + len(pending_remove)
+                        to_add = sorted(desired - current_subscribed - pending_add)[:max(0, available)]
+                    try:
+                        for offset in range(0, len(to_remove), 100):
+                            chunk = to_remove[offset:offset + 100]
+                            rid = send_request(ws, "LEVELONE_EQUITIES", "UNSUBS", chunk)
+                            with state_lock:
+                                pending_remove.update(chunk)
+                                pending_requests[rid] = ("UNSUBS", chunk)
+                        for offset in range(0, len(to_add), 100):
+                            chunk = to_add[offset:offset + 100]
+                            rid = send_request(ws, "LEVELONE_EQUITIES", "ADD", chunk)
+                            with state_lock:
+                                pending_add.update(chunk)
+                                pending_requests[rid] = ("ADD", chunk)
+                        if to_add or to_remove:
+                            logger.info(
+                                "Schwab dynamic subscriptions reconciled; add_requested=%s remove_requested=%s desired=%s active=%s",
+                                len(to_add), len(to_remove), len(desired), len(current_subscribed),
+                            )
+                    except Exception as exc:
+                        logger.warning("Schwab dynamic subscription reconcile failed; error_type=%s", type(exc).__name__)
 
             def on_open(ws):
                 with state_lock:
