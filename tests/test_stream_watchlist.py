@@ -71,7 +71,7 @@ class StreamWatchlistTests(unittest.TestCase):
             row("MACD"), {"price_min": 1, "macd_filter": "positive"}
         ))
         self.assertIn("ema_filter", candidate_reasons(
-            row("EMA"), {"price_min": 1, "ema_filter": "above"}
+            row("EMA", ema20=26.0), {"price_min": 1, "ema_filter": "above"}
         ))
 
     def test_float_prefilter_can_find_symbols_without_float_before_targeted_lookup(self):
