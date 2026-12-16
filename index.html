@@ -389,6 +389,7 @@
     }
 
     let radarFilterSyncTimer = null;
+    let radarFiltersReady = false;
     async function syncRadarFilters() {
       const response = await fetch("/api/radar/filters", {
         method: "POST", cache: "no-store",
@@ -399,6 +400,7 @@
       return response.json();
     }
     function scheduleRadarFilterSync() {
+      if (!radarFiltersReady) return;
       if (radarFilterSyncTimer !== null) window.clearTimeout(radarFilterSyncTimer);
       radarFilterSyncTimer = window.setTimeout(() => {
         radarFilterSyncTimer = null;
@@ -439,6 +441,7 @@
       document.getElementById("macd-filter").value = filters.macd_filter || "any";
       document.getElementById("ema-filter").value = filters.ema_filter || "any";
       applyFilters();
+      radarFiltersReady = true;
     }
 
     function displayNumber(value, digits = 2) {
@@ -1997,6 +2000,7 @@
       document.getElementById("sign-out").addEventListener("click", async () => {
         try {
           await fetch("/api/device-session/release", {method:"POST", cache:"no-store"});
+          radarFiltersReady = false;
           await authRequest("/sign-out", {});
           stopMarketSocket();
           setSession(null);
