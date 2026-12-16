@@ -35,8 +35,10 @@ def normalize_interface_filters(raw: Any) -> dict[str, Any]:
             result[key] = value
     result["gap_enabled"] = source.get("gap_enabled") is True
     result["float_enabled"] = source.get("float_enabled") is True
-    result["macd_filter"] = source.get("macd_filter") if source.get("macd_filter") in {"any", "positive", "negative"} else "any"
-    result["ema_filter"] = source.get("ema_filter") if source.get("ema_filter") in {"any", "above", "below"} else "any"
+    macd_filter = source.get("macd_filter")
+    ema_filter = source.get("ema_filter")
+    result["macd_filter"] = macd_filter if isinstance(macd_filter, str) and macd_filter in {"any", "positive", "negative"} else "any"
+    result["ema_filter"] = ema_filter if isinstance(ema_filter, str) and ema_filter in {"any", "above", "below"} else "any"
     return result
 
 
