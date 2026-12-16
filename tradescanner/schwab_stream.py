@@ -1,4 +1,4 @@
-"""Schwab Level One equities websocket feed with bounded rotating subscriptions."""
+"""Schwab Level One feed with a bounded, dynamically reconciled radar watchlist."""
 from __future__ import annotations
 
 import asyncio
@@ -22,7 +22,6 @@ from tradescanner.schwab import _access_token, get_streamer_info, SchwabAPIError
 from tradescanner.snapshots import SnapshotStore
 from tradescanner.stream_watchlist import get_stream_watchlist
 from tradescanner.strategies import active_strategies, is_momentum_trader_program
-from tradescanner.universe import load_symbol_universe
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -103,24 +102,6 @@ def _next_retry_delay(current_delay: float, socket_uptime: float) -> float:
     return min(max(2.0, float(current_delay) * 2.0), 60.0)
 
 
-def _symbol_batches() -> list[list[str]]:
-    """Split the full universe into Schwab-compliant Level One subscription batches."""
-    payload = load_symbol_universe()
-    raw = payload.get("symbols", []) if isinstance(payload, dict) else []
-    symbols = list(dict.fromkeys(s.strip().upper() for s in raw if isinstance(s, str) and s.strip()))
-    try:
-        batch_size = max(1, min(500, int(os.getenv("TRADESCANNER_STREAM_MAX_SYMBOLS", "500"))))
-    except (TypeError, ValueError):
-        batch_size = 500
-    return [symbols[index:index + batch_size] for index in range(0, len(symbols), batch_size)]
-
-
-def _symbols() -> list[str]:
-    """Compatibility helper: first active-sized batch only."""
-    batches = _symbol_batches()
-    return batches[0] if batches else []
-
-
 def _normalise_stream_item(item: dict[str, Any]) -> dict[str, Any] | None:
     key = item.get("key") or item.get("0")
     fields = item.get("1") if isinstance(item.get("1"), dict) else item
@@ -133,7 +114,8 @@ def _normalise_stream_item(item: dict[str, Any]) -> dict[str, Any] | None:
     # is description and 47 is hard-to-borrow rate, not a timestamp.
     close = _number(fields.get("12"))
     volume = _number(fields.get("8"))
-    stamp = _number(fields.get("35")) or _number(fields.get("34"))
+    timestamps = [_number(fields.get("35")), _number(fields.get("34"))]
+    stamp = max((value for value in timestamps if value is not None), default=None)
     if price is None or price <= 0 or close is None or close <= 0 or stamp is None or stamp <= 0:
         return None
     age = time.time() - stamp / 1000
@@ -371,6 +353,8 @@ def _run_stream() -> None:
                                         pending_remove.difference_update(pending_symbols)
                                         if ok:
                                             current_subscribed.difference_update(pending_symbols)
+                                            for removed_symbol in pending_symbols:
+                                                stream_field_cache.pop(removed_symbol, None)
                                 state["subscribed"] = bool(current_subscribed)
                                 state["subscribed_symbols"] = len(current_subscribed)
                             if not ok:
