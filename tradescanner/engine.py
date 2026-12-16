@@ -1057,10 +1057,18 @@ def run_scan_cycle(
             or "rvol" in str(strategy.get("source", "")).casefold()
             for strategy in enabled_strategies
         )
+        interface_needs_history = (
+            interface_filters.get("rvol_min") is not None
+            or interface_filters.get("macd_filter") != "any"
+            or interface_filters.get("ema_filter") != "any"
+        )
+        # Do not fetch OHLCV history merely because a quote batch arrived.
+        # History calls are justified only by an enabled strategy or by an
+        # explicitly selected interface indicator filter.
         history_fetch = candle_fetcher or (
             _get_multi_session_minute_history
-            if quote_fetcher is None and needs_multi_session_history
-            else get_price_history if quote_fetcher is None else None
+            if quote_fetcher is None and (needs_multi_session_history or interface_needs_history)
+            else None
         )
         candle_state["candle_symbols"] = []
         candle_state["history_requests"] = 0
@@ -1075,6 +1083,16 @@ def run_scan_cycle(
                     and isinstance(row.get("price"), (int, float))
                     and row["price"] > 0
                 ]
+                if interface_needs_history and has_active_filters(interface_filters):
+                    # Only request candles for symbols that already pass the
+                    # user's quote-only filters. Indicators are evaluated after
+                    # the history response is available.
+                    eligible = [
+                        row for row in eligible
+                        if not candidate_reasons(
+                            row, interface_filters, skip_indicators=True
+                        )
+                    ]
                 candle_store = CandleStore(target_store.path)
                 missing_history = []
                 history_status = candle_store.history_status_by_symbols([row["symbol"] for row in eligible])
