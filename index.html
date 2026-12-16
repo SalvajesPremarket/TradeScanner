@@ -1604,6 +1604,80 @@
       chartQuoteTimer = window.setInterval(() => void refreshChartQuote(symbol, sequence), 2000);
     }
 
+    // Authenticated live market feed. The server validates the claimed-device cookie.
+    let marketSocket = null;
+    let marketSocketRetryTimer = null;
+    let marketSocketRetryDelay = 1000;
+    function stopMarketSocket() {
+      if (marketSocketRetryTimer !== null) window.clearTimeout(marketSocketRetryTimer);
+      marketSocketRetryTimer = null;
+      if (marketSocket) {
+        const socket = marketSocket;
+        marketSocket = null;
+        socket.onclose = null;
+        try { socket.close(); } catch (_) {}
+      }
+    }
+    function scheduleMarketSocketReconnect() {
+      if (marketSocketRetryTimer !== null) return;
+      marketSocketRetryTimer = window.setTimeout(() => {
+        marketSocketRetryTimer = null;
+        connectMarketSocket();
+      }, marketSocketRetryDelay);
+      marketSocketRetryDelay = Math.min(15000, marketSocketRetryDelay * 2);
+    }
+    function connectMarketSocket() {
+      if (marketSocket && (marketSocket.readyState === WebSocket.OPEN || marketSocket.readyState === WebSocket.CONNECTING)) return;
+      if (!window.WebSocket) return;
+      const scheme = window.location.protocol === "https:" ? "wss:" : "ws:";
+      const socket = new WebSocket(scheme + "//" + window.location.host + "/ws/market");
+      marketSocket = socket;
+      socket.onopen = () => {
+        marketSocketRetryDelay = 1000;
+        const status = document.getElementById("schwab-status");
+        if (status) status.title = "Canal de cotizaciones en vivo conectado.";
+      };
+      socket.onmessage = event => {
+        let packet;
+        try { packet = JSON.parse(event.data); } catch (_) { return; }
+        if (packet.type !== "quotes" || !Array.isArray(packet.data)) return;
+        let changed = false;
+        const incoming = new Map();
+        for (const row of packet.data) {
+          const symbol = String(row && row.symbol || "").trim().toUpperCase();
+          if (symbol) incoming.set(symbol, row);
+        }
+        if (!incoming.size) return;
+        allResults = allResults.map(current => {
+          const symbol = String(current && current.symbol || "").trim().toUpperCase();
+          const live = incoming.get(symbol);
+          if (!live) return current;
+          const oldStamp = Number(current.quote_time_ms || 0);
+          const newStamp = Number(live.quote_time_ms || 0);
+          if (newStamp && oldStamp && newStamp < oldStamp) return current;
+          changed = true;
+          return {...current, ...live};
+        });
+        if (changed) applyFilters();
+        if (chartLiveQuote && chartLiveQuote.symbol) {
+          const liveChart = incoming.get(String(chartLiveQuote.symbol).toUpperCase());
+          if (liveChart) {
+            const oldStamp = Number(chartLiveQuote.quote_time_ms || 0);
+            const newStamp = Number(liveChart.quote_time_ms || 0);
+            if (!oldStamp || !newStamp || newStamp >= oldStamp) {
+              chartLiveQuote = {...chartLiveQuote, ...liveChart};
+              drawCandles(getLiveChartCandles(), chartLiveQuote);
+            }
+          }
+        }
+      };
+      socket.onerror = () => { try { socket.close(); } catch (_) {} };
+      socket.onclose = () => {
+        if (marketSocket === socket) marketSocket = null;
+        scheduleMarketSocketReconnect();
+      };
+    }
+
     async function loadChartForSymbol(rawSymbol) {
       const symbol = String(rawSymbol || "").trim().toUpperCase();
       if (!/^[A-Z0-9.\\-]{1,15}$/.test(symbol)) return;
@@ -1799,6 +1873,7 @@
           const claimData = await claimResponse.json().catch(() => ({}));
           if (!claimResponse.ok) throw new Error(claimData.detail || "No se pudo activar este dispositivo.");
           showMessage("Dispositivo activo. TradeScanner solo funcionará en un dispositivo a la vez.");
+          connectMarketSocket();
           await loadStrategies();
         } catch (error) {
           setSession(null);
@@ -1834,6 +1909,7 @@
         try {
           await fetch("/api/device-session/release", {method:"POST", cache:"no-store"});
           await authRequest("/sign-out", {});
+          stopMarketSocket();
           setSession(null);
           password.value = "";
           const list = document.getElementById("strategy-list");
