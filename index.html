@@ -1650,9 +1650,11 @@
         }
       }
       async function refreshSession() {
+        let authenticatedUser = null;
         try {
           const data = await authRequest("/get-session");
           const user = data.user || (data.session && data.session.user) || null;
+          authenticatedUser = user;
           setSession(user);
           if (!user) {
             const list = document.getElementById("strategy-list");
@@ -1673,18 +1675,34 @@
             headers: {"Authorization":"Bearer " + accessToken, "Content-Type":"application/json"},
             body: JSON.stringify({device_id: deviceId})
           });
-          const claimData = await claimResponse.json().catch(() => ({}));
-          if (!claimResponse.ok) throw new Error(claimData.detail || "No se pudo activar este dispositivo.");
-          showMessage("Dispositivo activo. TradeScanner solo funcionará en un dispositivo a la vez.");
+          let claimData = await claimResponse.json().catch(() => ({}));
+          if (claimResponse.status === 409) {
+            const confirmMove = window.confirm((claimData.detail || "Hay otro dispositivo activo.") + "\n\n¿Confirmas trasladar la sesión a este teléfono?");
+            if (!confirmMove) throw new Error("Se conservó el dispositivo que ya estaba activo.");
+            const moveResponse = await fetch("/api/device-session/claim", {
+              method: "POST", cache: "no-store",
+              headers: {"Authorization":"Bearer " + accessToken, "Content-Type":"application/json"},
+              body: JSON.stringify({device_id: deviceId, replace_existing: true})
+            });
+            claimData = await moveResponse.json().catch(() => ({}));
+            if (!moveResponse.ok) throw new Error(claimData.detail || "No se pudo trasladar la sesión.");
+          } else if (!claimResponse.ok) {
+            throw new Error(claimData.detail || "No se pudo activar este dispositivo.");
+          }
+          showMessage("Dispositivo activo. Los intentos de cambio de dispositivo quedan registrados.");
           await loadRadarFilters();
           await syncRadarFilters();
           connectMarketSocket();
           await loadStrategies();
         } catch (error) {
-          setSession(null);
-          const list = document.getElementById("strategy-list");
-          if (list) list.textContent = "Inicia sesión con Neon Auth para acceder a tus estrategias.";
-          showMessage(error.message || "No se pudo comprobar la sesión de Neon Auth.", true);
+          if (!authenticatedUser) {
+            setSession(null);
+            const list = document.getElementById("strategy-list");
+            if (list) list.textContent = "Inicia sesión con Neon Auth para acceder a tus estrategias.";
+          } else {
+            setSession(authenticatedUser);
+          }
+          showMessage(error.message || "No se pudo completar la inicialización. La sesión de Neon Auth se conserva.", true);
         }
       }
       form.addEventListener("submit", async event => {
