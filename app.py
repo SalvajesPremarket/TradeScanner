@@ -18,7 +18,7 @@ import orjson
 from urllib.parse import urlsplit
 
 from tradescanner.candles import CandleStore, normalize_price_history
-from tradescanner.db import DB_ERRORS, is_postgres
+from tradescanner.db import DB_ERRORS, is_postgres, connect as db_connect
 from tradescanner.core import apply_filters, normalize_schwab_quotes
 import urllib.error
 import urllib.parse
@@ -709,6 +709,38 @@ def _authorize_strategy_access(request: Request) -> dict:
     return claims
 
 
+def _record_device_security_event(request: Request, user_id: str, device_id: str, outcome: str, reason: str) -> None:
+    """Persist a minimal audit record for an authenticated device-session attempt."""
+    import hashlib
+    forwarded = request.headers.get("x-forwarded-for", "")
+    source_ip = forwarded.split(",", 1)[0].strip() if forwarded else ""
+    if not source_ip and request.client:
+        source_ip = request.client.host
+    user_agent = request.headers.get("user-agent", "")[:512]
+    fingerprint = hashlib.sha256(device_id.encode("utf-8")).hexdigest()[:20]
+    identity = "BIGSERIAL PRIMARY KEY" if is_postgres() else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    with db_connect() as connection:
+        connection.execute(
+            f"""CREATE TABLE IF NOT EXISTS device_security_events (
+                id {identity},
+                occurred_at TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                source_ip TEXT,
+                user_agent TEXT,
+                device_fingerprint TEXT NOT NULL,
+                outcome TEXT NOT NULL,
+                reason TEXT NOT NULL
+            )"""
+        )
+        connection.execute(
+            """INSERT INTO device_security_events
+               (occurred_at, user_id, source_ip, user_agent, device_fingerprint, outcome, reason)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (datetime.now(timezone.utc).isoformat(), user_id, source_ip[:64], user_agent,
+             fingerprint, outcome, reason[:120]),
+        )
+
+
 @app.post("/api/device-session/claim")
 def claim_device_session(request: Request, payload: dict = Body(...)):
     claims = _authorize_strategy_access(request)
@@ -716,6 +748,24 @@ def claim_device_session(request: Request, payload: dict = Body(...)):
     if not isinstance(device_id, str) or len(device_id) < 16 or len(device_id) > 128 or not all(ch.isalnum() or ch in "-_" for ch in device_id):
         raise HTTPException(status_code=400, detail="Identificador de dispositivo inválido.")
     store = SnapshotStore()
+    active = store.get_state(_DEVICE_SESSION_KEY, None)
+    same_device = (
+        isinstance(active, dict)
+        and active.get("user_id") == claims["sub"]
+        and isinstance(active.get("device_id"), str)
+        and hmac.compare_digest(active["device_id"], device_id)
+    )
+    replacing = isinstance(active, dict) and bool(active.get("device_id")) and not same_device
+    if replacing and payload.get("replace_existing") is not True:
+        _record_device_security_event(request, claims["sub"], device_id, "rejected", "different_device_requires_confirmation")
+        raise HTTPException(
+            status_code=409,
+            detail="TradeScanner ya está activo en otro dispositivo. ¿Confirmas que deseas trasladar la sesión a este teléfono?",
+        )
+    _record_device_security_event(
+        request, claims["sub"], device_id, "accepted",
+        "confirmed_device_replacement" if replacing else "same_device_or_first_activation",
+    )
     store.set_state(_DEVICE_SESSION_KEY, {
         "device_id": device_id,
         "user_id": claims["sub"],
@@ -729,12 +779,30 @@ def claim_device_session(request: Request, payload: dict = Body(...)):
     return response
 
 
+@app.get("/api/device-session/events")
+def device_session_events(request: Request):
+    claims = _authorize_strategy_access(request)
+    with db_connect() as connection:
+        rows = connection.execute(
+            """SELECT occurred_at, source_ip, user_agent, device_fingerprint, outcome, reason
+               FROM device_security_events WHERE user_id = ?
+               ORDER BY id DESC LIMIT 30""",
+            (claims["sub"],),
+        ).fetchall()
+    return {"events": [
+        {"occurred_at": row[0], "source_ip": row[1], "user_agent": row[2],
+         "device_fingerprint": row[3], "outcome": row[4], "reason": row[5]}
+        for row in rows
+    ]}
+
+
 @app.post("/api/device-session/release")
 def release_device_session(request: Request):
     device_id = request.cookies.get(_DEVICE_COOKIE, "")
     store = SnapshotStore()
     active = store.get_state(_DEVICE_SESSION_KEY, None)
     if isinstance(active, dict) and device_id and hmac.compare_digest(str(active.get("device_id", "")), device_id):
+        _record_device_security_event(request, str(active.get("user_id", "")), device_id, "released", "user_signed_out")
         store.set_state(_DEVICE_SESSION_KEY, {})
     response = JSONResponse({"released": True})
     response.delete_cookie(key=_DEVICE_COOKIE, path="/", httponly=True, secure=request.url.scheme == "https", samesite="lax")
