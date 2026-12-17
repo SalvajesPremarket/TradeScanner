@@ -314,32 +314,17 @@ class AppEntrypointTests(unittest.TestCase):
         self.assertIn('scopeLabel = "Sin filtros ni estrategia activa · tabla vacía";', html)
         self.assertNotIn('const referenceRows =', html)
 
-    def test_chart_is_integrated_into_scanner_and_standalone_tab_is_removed(self):
+    def test_removed_integrated_chart_is_not_present_in_scanner(self):
         html = (app_module.ROOT / "index.html").read_text(encoding="utf-8")
         self.assertNotIn('data-tab="charts"', html)
         self.assertNotIn('id="tab-charts"', html)
-        scanner_start = html.find('data-tab="screener"')
-        chart_position = html.find('id="integrated-chart"')
-        strategies_position = html.find('id="tab-strategies"')
-        self.assertGreaterEqual(scanner_start, 0)
-        self.assertGreater(chart_position, scanner_start)
-        self.assertGreater(strategies_position, chart_position)
+        self.assertNotIn('id="integrated-chart"', html)
         self.assertIn('button.addEventListener("click", () => showTab(button.dataset.tab))', html)
         self.assertIn("function showTab(name)", html)
-        self.assertIn('BÚSQUEDA BÁSICA · ', html)
-        self.assertIn('JEANLONG · ', html)
-        self.assertIn('FILTROS BÁSICOS OK', html)
-        self.assertIn('basic_filter_passed', html)
-        self.assertIn('sourceRows = allResults;', html)
-        self.assertIn('Radar independiente · ', html)
-        self.assertNotIn('allResults.filter(item => passedSymbols.has', html)
-        self.assertIn('del lote evaluado cumplen precio/GAP/volumen/FLOAT · muestra parcial del universo', html)
 
     def test_secondary_tabs_have_real_controls_and_data_endpoints(self):
         html = (app_module.ROOT / "index.html").read_text(encoding="utf-8")
         required = [
-            'id="chart-form"',
-            'fetch("/api/candles/"',
             'id="watchlist-form"',
             'localStorage.getItem("tradescanner_watchlist")',
             'localStorage.setItem("tradescanner_watchlist"',
@@ -349,11 +334,6 @@ class AppEntrypointTests(unittest.TestCase):
             'fetch("/api/universe/status"',
             'id="strategy-form"',
             'fetch("/api/strategies"',
-            'function drawCandles(candles, liveQuote = null)',
-            'fetch("/api/quote/"',
-            'setInterval(() => void refreshChartQuote(symbol, sequence), 2000)',
-            'chartLiveQuote = quote',
-            'event.target.closest("tr[data-chart-symbol]")',
         ]
         for fragment in required:
             with self.subTest(fragment=fragment):
