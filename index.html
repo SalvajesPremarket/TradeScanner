@@ -961,18 +961,16 @@
     function applyFilters() {
       const activeStrategies = savedStrategies.filter(item => item && item.enabled);
       const filtersActive = hasActiveInterfaceFilters();
-      let sourceRows = [];
-      let scopeLabel = "Sin filtros ni estrategia activa · tabla vacía";
+      // The radar is always a quote/snapshot view. With no filters or active
+      // strategy, show the available snapshots instead of clearing the table.
+      const sourceRows = allResults;
+      let scopeLabel = "Vista de referencia · sin filtros ni estrategia activa";
       if (activeStrategies.length) {
-        // The radar is an independent quote/snapshot view. Never hide all market
-        // observations just because an active strategy has zero approved signals.
-        sourceRows = allResults;
         scopeLabel = "Radar independiente · " + activeStrategies.length + " estrategia(s) activa(s)";
       } else if (filtersActive) {
-        sourceRows = allResults;
         scopeLabel = "Filtros de interfaz activos";
       }
-      const filtered = (activeStrategies.length || filtersActive ? filteredResults(null, sourceRows) : []).sort((a, b) => {
+      const filtered = filteredResults(null, sourceRows).sort((a, b) => {
         // Ranking: mayor cambio porcentual, luego RVOL y finalmente volumen.
         const changeA = Number.isFinite(Number(a.change_pct)) ? Number(a.change_pct) : -Infinity;
         const changeB = Number.isFinite(Number(b.change_pct)) ? Number(b.change_pct) : -Infinity;
