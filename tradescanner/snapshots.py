@@ -1,11 +1,13 @@
 """SQLite-backed snapshots and bounded Schwab quote collection for TradeScanner."""
 from __future__ import annotations
 
+import copy
 import json
 import math
 import os
 import re
 import time
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -20,6 +22,14 @@ DEFAULT_DB_PATH = Path(os.getenv("TRADESCANNER_DB_PATH", "data/tradescanner.sqli
 BATCH_SIZE = 100
 QUOTE_FRESHNESS_SECONDS = 300
 QUOTE_FUTURE_TOLERANCE_SECONDS = 30
+
+# Keep the complete current quote universe in the Render process after its first
+# database read. The browser requests a fast paint and an enriched view in quick
+# succession; re-reading every JSON payload from Neon for both requests caused
+# avoidable network transfer. SnapshotStore.save keeps this cache current.
+_LATEST_CACHE_LOCK = threading.RLock()
+_LATEST_CACHE_BY_PATH: dict[str, dict[str, tuple[str, dict[str, Any]]]] = {}
+_LATEST_CACHE_COMPLETE_PATHS: set[str] = set()
 
 # Legacy quote_latest rows can remain visible briefly after universe exclusions.
 _NON_COMMON_DESCRIPTION_RE = re.compile(
@@ -221,6 +231,17 @@ class SnapshotStore:
                 """,
                 history_records,
             )
+        # Update the process cache only after the database transaction commits.
+        # If it has not been fully seeded yet, leave it alone: a partial scan batch
+        # must never masquerade as the complete symbol universe.
+        cache_key = str(self.path)
+        with _LATEST_CACHE_LOCK:
+            cached_universe = _LATEST_CACHE_BY_PATH.get(cache_key)
+            if cache_key in _LATEST_CACHE_COMPLETE_PATHS and cached_universe is not None:
+                for symbol, stamp, _source, payload in latest_records:
+                    previous = cached_universe.get(symbol)
+                    if previous is None or stamp >= previous[0]:
+                        cached_universe[symbol] = (stamp, json.loads(payload))
         # Manual scans may publish after persistence. The streaming writer disables
         # this to avoid republishing batches consumed from its persistence queue.
         if publish_to_redis:
@@ -255,6 +276,16 @@ class SnapshotStore:
         ))
         if not normalized:
             return []
+        cache_key = str(self.path)
+        with _LATEST_CACHE_LOCK:
+            cached_universe = _LATEST_CACHE_BY_PATH.get(cache_key)
+            if cache_key in _LATEST_CACHE_COMPLETE_PATHS and cached_universe is not None:
+                rows = [
+                    copy.deepcopy(cached_universe[symbol][1])
+                    for symbol in sorted(normalized)
+                    if symbol in cached_universe
+                ]
+                return [_refresh_quote_freshness(row) for row in rows]
         placeholders = ",".join("?" for _ in normalized)
         with self._connect() as connection:
             rows = connection.execute(
@@ -265,15 +296,46 @@ class SnapshotStore:
 
     def latest(self, limit: int = 100) -> list[dict[str, Any]]:
         bounded_limit = max(1, min(int(limit), 10000))
-        with self._connect() as connection:
-            rows = connection.execute(
-                """
-                SELECT payload_json FROM quote_latest
-                ORDER BY captured_at DESC, symbol LIMIT ?
-                """,
-                (bounded_limit,),
-            ).fetchall()
-        return [_refresh_quote_freshness(json.loads(row[0])) for row in rows]
+        cache_key = str(self.path)
+        with _LATEST_CACHE_LOCK:
+            cached_universe = _LATEST_CACHE_BY_PATH.get(cache_key)
+            if cache_key in _LATEST_CACHE_COMPLETE_PATHS and cached_universe is not None:
+                ordered = sorted(
+                    cached_universe.items(),
+                    key=lambda item: (item[1][0], item[0]),
+                    reverse=True,
+                )[:bounded_limit]
+                return [
+                    _refresh_quote_freshness(copy.deepcopy(payload))
+                    for _symbol, (_stamp, payload) in ordered
+                ]
+
+            # Seed the whole known universe once, even when a caller requests a
+            # smaller page, so later API and engine reads can use memory.
+            rows = self._connect()
+            with rows as connection:
+                records = connection.execute(
+                    """
+                    SELECT symbol, captured_at, payload_json FROM quote_latest
+                    ORDER BY captured_at DESC, symbol LIMIT 10000
+                    """
+                ).fetchall()
+            universe = {
+                str(symbol): (str(stamp), json.loads(payload))
+                for symbol, stamp, payload in records
+            }
+            if len(records) < 10000:
+                _LATEST_CACHE_BY_PATH[cache_key] = universe
+                _LATEST_CACHE_COMPLETE_PATHS.add(cache_key)
+            ordered = sorted(
+                universe.items(),
+                key=lambda item: (item[1][0], item[0]),
+                reverse=True,
+            )[:bounded_limit]
+            return [
+                _refresh_quote_freshness(copy.deepcopy(payload))
+                for _symbol, (_stamp, payload) in ordered
+            ]
 
 
 def collect_snapshots(
