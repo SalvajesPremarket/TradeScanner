@@ -32,7 +32,7 @@ from tradescanner.retention import prune_expired_market_data
 from tradescanner.strategies import (active_strategy, active_strategies, delete_strategy, strategy_matches, list_strategies, save_strategy, set_strategy_enabled)
 from tradescanner.universe import UniverseUnavailableError, load_symbol_universe
 from tradescanner.schwab_stream import start_schwab_stream, stop_schwab_stream
-from tradescanner.stream_watchlist import normalize_interface_filters
+from tradescanner.stream_watchlist import candidate_reasons, has_active_filters, normalize_interface_filters
 from tradescanner.live_cache import subscribe_events
 from tradescanner.oauth import router as oauth_router
 from tradescanner.schwab import (
@@ -552,9 +552,20 @@ def snapshots_latest(
     try:
         store = SnapshotStore()
         universe_rows = store.latest(limit)
-        # Load the full current quote pool and apply cached FLOAT before selecting
-        # a bounded shortlist for expensive candle-derived indicator calculations.
+        # Apply the user's quote-available filters before selecting symbols for
+        # expensive candle-derived enrichment. Indicator-based filters are checked
+        # later, after MACD/EMA20 have been calculated from stored Schwab candles.
         apply_cached_float(universe_rows, store)
+        interface_filters = normalize_interface_filters(
+            store.get_state("interface_radar_filters", {})
+        )
+        if has_active_filters(interface_filters):
+            quote_eligible_rows = [
+                row for row in universe_rows
+                if not candidate_reasons(row, interface_filters, skip_indicators=True)
+            ]
+        else:
+            quote_eligible_rows = universe_rows
         try:
             candidate_limit = max(100, min(1000, int(os.getenv("TRADESCANNER_RADAR_ENRICH_LIMIT", "500"))))
         except ValueError:
@@ -566,7 +577,7 @@ def snapshots_latest(
             and not isinstance(row.get("float_shares"), bool)
             and row.get("float_shares") > 0
         )
-        rows = select_radar_candidates(universe_rows, candidate_limit)
+        rows = select_radar_candidates(quote_eligible_rows, candidate_limit)
         if fast:
             # First paint: return real saved quotes immediately. Indicator work
             # is deliberately deferred to the normal endpoint request.
@@ -587,6 +598,7 @@ def snapshots_latest(
                 "results": rows,
                 "limit": limit,
                 "universe_rows_loaded": len(universe_rows),
+                "quote_filter_eligible": len(quote_eligible_rows),
                 "fresh_candidate_count": fresh_candidate_count,
                 "float_known_candidate_count": float_known_candidate_count,
                 "candidate_rows_enriched": 0,
