@@ -300,11 +300,9 @@ class SnapshotStore:
         with _LATEST_CACHE_LOCK:
             cached_universe = _LATEST_CACHE_BY_PATH.get(cache_key)
             if cache_key in _LATEST_CACHE_COMPLETE_PATHS and cached_universe is not None:
-                ordered = sorted(
-                    cached_universe.items(),
-                    key=lambda item: (item[1][0], item[0]),
-                    reverse=True,
-                )[:bounded_limit]
+                ordered = sorted(cached_universe.items(), key=lambda item: item[0])
+                ordered.sort(key=lambda item: item[1][0], reverse=True)
+                ordered = ordered[:bounded_limit]
                 return [
                     _refresh_quote_freshness(copy.deepcopy(payload))
                     for _symbol, (_stamp, payload) in ordered
@@ -327,11 +325,9 @@ class SnapshotStore:
             if len(records) < 10000:
                 _LATEST_CACHE_BY_PATH[cache_key] = universe
                 _LATEST_CACHE_COMPLETE_PATHS.add(cache_key)
-            ordered = sorted(
-                universe.items(),
-                key=lambda item: (item[1][0], item[0]),
-                reverse=True,
-            )[:bounded_limit]
+            ordered = sorted(universe.items(), key=lambda item: item[0])
+            ordered.sort(key=lambda item: item[1][0], reverse=True)
+            ordered = ordered[:bounded_limit]
             return [
                 _refresh_quote_freshness(copy.deepcopy(payload))
                 for _symbol, (_stamp, payload) in ordered
