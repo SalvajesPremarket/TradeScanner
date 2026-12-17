@@ -407,6 +407,16 @@ class AppEntrypointTests(unittest.TestCase):
         self.assertEqual(aggregated[0]["close"], 11.5)
         self.assertEqual(aggregated[0]["volume"], 250)
 
+    def test_intraday_scanner_indicators_use_latest_completed_candles_when_quote_interval_is_newer(self):
+        candles = [
+            {"candle_time_ms": index * 60_000, "close": 10 + index / 10}
+            for index in range(30)
+        ]
+        # The quote is in a later minute than the newest persisted candle.
+        result = app_module._scanner_indicators(candles, 31 * 60_000, "1m")
+        self.assertIsNotNone(result["ema20"])
+        self.assertIsNotNone(result["macd"])
+
     def test_daily_and_weekly_scanner_indicators_accept_schwab_candles(self):
         candles = [
             {"candle_time_ms": index * 86_400_000, "close": 10 + index / 10}
