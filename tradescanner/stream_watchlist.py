@@ -141,9 +141,9 @@ def refresh_stream_candidates(
             _CANDIDATES.clear()
         return {"qualified": 0, "active_candidates": 0, "candidate_pool": 0, "expired": removed}
 
-    grace = 900
+    grace = 300
     try:
-        grace = min(7200, max(60, int(os.getenv("TRADESCANNER_WATCH_GRACE_SECONDS", "900"))))
+        grace = min(300, max(60, int(os.getenv("TRADESCANNER_WATCH_GRACE_SECONDS", "300")))))
     except (TypeError, ValueError):
         pass
     updated = 0
@@ -178,9 +178,9 @@ def refresh_stream_candidates(
 
 def get_stream_watchlist(now: float | None = None) -> list[str]:
     current = time.time() if now is None else float(now)
-    grace = 900
+    grace = 300
     try:
-        grace = min(7200, max(60, int(os.getenv("TRADESCANNER_WATCH_GRACE_SECONDS", "900"))))
+        grace = min(7200, max(60, int(os.getenv("TRADESCANNER_WATCH_GRACE_SECONDS", "300")))))
     except (TypeError, ValueError):
         pass
     maximum = 500
