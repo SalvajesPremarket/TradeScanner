@@ -1692,7 +1692,6 @@
           showMessage("Dispositivo activo. Los intentos de cambio de dispositivo quedan registrados.");
           await loadRadarFilters();
           await syncRadarFilters();
-          connectMarketSocket();
           await loadStrategies();
         } catch (error) {
           if (!authenticatedUser) {
@@ -1733,7 +1732,6 @@
           await fetch("/api/device-session/release", {method:"POST", cache:"no-store"});
           radarFiltersReady = false;
           await authRequest("/sign-out", {});
-          stopMarketSocket();
           setSession(null);
           password.value = "";
           const list = document.getElementById("strategy-list");
