@@ -305,15 +305,8 @@ def _scanner_indicators(
     """Calculate indicators only when candles include the live quote interval."""
     if not candles:
         return {"ema20": None, "macd": None}
-    duration = {"1m": 60_000, "5m": 300_000, "15m": 900_000, "30m": 1_800_000,
-                "1h": 3_600_000, "1d": 86_400_000, "1w": 604_800_000}[timeframe]
-    if isinstance(quote_time_ms, (int, float)) and not isinstance(quote_time_ms, bool) and quote_time_ms > 0:
-        latest_stamp = candles[-1].get("candle_time_ms")
-        if (
-            not isinstance(latest_stamp, (int, float))
-            or int(float(latest_stamp) // duration) != int(float(quote_time_ms) // duration)
-        ):
-            return {"ema20": None, "macd": None}
+    # Use the latest completed stored candles even if the live quote interval
+    # has not yet been persisted; candle storage is asynchronous.
     closes: list[float] = []
     for candle in candles:
         try:
