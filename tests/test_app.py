@@ -310,7 +310,7 @@ class AppEntrypointTests(unittest.TestCase):
         self.assertNotIn('id="price-max" type="number" min="0" step="0.01" value="20"', html)
         self.assertIn('const minPrice = ignored("price-min") ? null : numericInput("price-min");', html)
         self.assertIn('const maxPrice = ignored("price-max") ? null : numericInput("price-max");', html)
-        self.assertIn('let sourceRows = [];', html)
+        self.assertIn("function filteredResults(ignoreFilter = null, sourceRows = allResults)", html)
         self.assertIn('scopeLabel = "Sin filtros ni estrategia activa · tabla vacía";', html)
         self.assertNotIn('const referenceRows =', html)
 
