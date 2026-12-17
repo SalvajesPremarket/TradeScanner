@@ -31,6 +31,36 @@ class SnapshotStoreTests(unittest.TestCase):
                 }
         self.assertIn("idx_quote_snapshots_captured_symbol", indexes)
 
+    def test_latest_universe_is_loaded_from_database_once_and_reused(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = SnapshotStore(Path(directory) / "snapshots.sqlite3")
+            store.save([{"symbol": "AAPL", "price": 10.0}, {"symbol": "MSFT", "price": 20.0}])
+            with patch.object(store, "_connect", wraps=store._connect) as connect:
+                first = store.latest()
+                second = store.latest()
+                selected = store.latest_for_symbols(["MSFT", "AAPL"])
+                self.assertEqual(connect.call_count, 1)
+
+        self.assertEqual([row["symbol"] for row in first], ["AAPL", "MSFT"])
+        self.assertEqual([row["symbol"] for row in second], ["AAPL", "MSFT"])
+        self.assertEqual([row["symbol"] for row in selected], ["AAPL", "MSFT"])
+
+    def test_latest_universe_cache_tracks_committed_quote_updates(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = SnapshotStore(Path(directory) / "snapshots.sqlite3")
+            store.save([{"symbol": "AAPL", "price": 10.0}])
+            store.latest()  # Seed the complete in-process cache.
+            with patch.object(store, "_connect", wraps=store._connect) as connect:
+                store.save([{"symbol": "AAPL", "price": 11.0}])
+                rows = store.latest()
+                self.assertEqual(connect.call_count, 1)  # The save only; latest is memory-only.
+
+        self.assertEqual(rows[0]["price"], 11.0)
+
     def test_latest_quote_updates_every_cycle_but_history_is_sampled(self):
         with tempfile.TemporaryDirectory() as directory:
             store = SnapshotStore(Path(directory) / "snapshots.sqlite3")
