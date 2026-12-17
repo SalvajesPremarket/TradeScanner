@@ -251,8 +251,8 @@
       <p class="code-hint" id="radar-source-note">RADAR · Estas filas son cotizaciones/snapshots del escáner; no son señales de entrada de JeanLong. La estrategia activa se evalúa por separado y solo sus evaluaciones con resultado aprobado cuentan como señales.</p>
       <div class="table-wrap">
         <table class="results-table" aria-label="Resultados del radar">
-          <thead><tr><th>TICKER</th><th>EMPRESA</th><th>PRECIO</th><th>CAMBIO %</th><th>GAP %</th><th>FLOAT</th><th>RVOL</th><th>VOL. PREMARKET 04:00 ET</th><th>VOL. TOTAL SCHWAB</th><th>MACD</th><th>EMA20</th><th>NOTICIA POST/PRE</th><th>TEMPORALIDAD</th></tr></thead>
-          <tbody id="result-rows"><tr><td colspan="11"><div class="empty">Esperando primeras cotizaciones reales de Schwab.</div></td></tr></tbody>
+          <thead><tr><th>TICKER</th><th>EMPRESA</th><th>PRECIO</th><th>CAMBIO %</th><th>GAP %</th><th>FLOAT</th><th>RVOL</th><th>VOL. PREMARKET 04:00 ET</th><th>MACD</th><th>EMA20</th><th>NOTICIA POST/PRE</th><th>TEMPORALIDAD</th></tr></thead>
+          <tbody id="result-rows"><tr><td colspan="12"><div class="empty">Esperando primeras cotizaciones reales de Schwab.</div></td></tr></tbody>
         </table>
       </div>
       <footer>Los filtros no generan ni completan datos faltantes. RVOL y FLOAT solo filtran filas cuando hay valores reales almacenados.</footer>
@@ -896,7 +896,6 @@
         cell(tr, item.float_shares == null ? null : displayNumber(item.float_shares, 0), "FLOAT no disponible: no hay un valor guardado en la caché local.");
         cell(tr, item.rvol == null ? null : displayNumber(item.rvol) + "x", "RVOL no disponible: hacen falta velas actuales y al menos dos sesiones históricas comparables.");
         cell(tr, item.premarket_volume == null ? null : displayNumber(item.premarket_volume, 0), "Volumen acumulado desde las 04:00 ET; requiere velas actuales de la sesión.");
-        cell(tr, item.volume == null ? null : displayNumber(item.volume, 0), "Volumen total informado por la cotización de Schwab; no equivale al volumen acumulado desde las 04:00 ET.");
         const macdValue = item.macd === null || item.macd === undefined || !Number.isFinite(Number(item.macd)) ? null : Number(item.macd);
         const ema20Value = item.ema20 === null || item.ema20 === undefined || !Number.isFinite(Number(item.ema20)) ? null : Number(item.ema20);
         const priceValue = item.price === null || item.price === undefined || !Number.isFinite(Number(item.price)) ? null : Number(item.price);
