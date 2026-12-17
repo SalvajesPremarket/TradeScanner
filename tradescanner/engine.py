@@ -1111,13 +1111,12 @@ def run_scan_cycle(
             or "rvol" in str(strategy.get("source", "")).casefold()
             for strategy in enabled_strategies
         )
-        interface_needs_history = (
-            interface_filters.get("volume_min") is not None
-            or interface_filters.get("volume_max") is not None
-            or interface_filters.get("rvol_min") is not None
-            or interface_filters.get("macd_filter") != "any"
-            or interface_filters.get("ema_filter") != "any"
-        )
+        # The radar displays MACD and EMA20 columns even when the user has not
+        # selected them as filters. Keep candle history warm for quote-eligible
+        # symbols so those columns can be calculated from real Schwab candles.
+        # Production history requests remain bounded by the worker semaphore,
+        # per-symbol cooldown, and candidate pre-filter below.
+        interface_needs_history = True
         # Do not fetch OHLCV history merely because a quote batch arrived.
         # History calls are justified only by an enabled strategy or by an
         # explicitly selected interface indicator filter.
