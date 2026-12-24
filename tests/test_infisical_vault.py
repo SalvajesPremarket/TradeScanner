@@ -1,3 +1,4 @@
+import io
 import os
 import unittest
 import urllib.parse
@@ -45,6 +46,20 @@ class InfisicalVaultTests(unittest.TestCase):
         payload = urllib.parse.parse_qs(request.data.decode())
         self.assertEqual(payload["clientId"], ["client-id"])
         self.assertEqual(payload["clientSecret"], ["client-secret"])
+
+    def test_auth_403_includes_sanitized_upstream_reason(self):
+        body = b'{"message":"Client secret is invalid","code":"INVALID_CLIENT_SECRET"}'
+        error = __import__("urllib.error").error.HTTPError(
+            "https://app.infisical.com/api/v1/auth/universal-auth/login",
+            403, "forbidden", {}, io.BytesIO(body)
+        )
+        request = vault.urllib.request.Request("https://app.infisical.com/test")
+        with patch.object(vault.urllib.request, "urlopen", side_effect=error):
+            with self.assertRaises(vault.InfisicalError) as caught:
+                vault._json_request(request, operation="Infisical Universal Auth login")
+        self.assertIn("HTTP 403", str(caught.exception))
+        self.assertIn("INVALID_CLIENT_SECRET", str(caught.exception))
+        self.assertNotIn("client-secret", str(caught.exception))
 
     def test_auth_http_404_is_wrapped_as_safe_infisical_error(self):
         error = __import__("urllib.error").error.HTTPError(
