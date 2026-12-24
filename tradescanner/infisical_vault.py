@@ -54,7 +54,11 @@ def _config() -> tuple[str, str, str, str, str]:
     return client_id, client_secret, project_id, environment, secret_path
 
 
-def _json_request(request: urllib.request.Request, timeout: int = 12) -> dict[str, Any]:
+def _json_request(
+    request: urllib.request.Request,
+    timeout: int = 12,
+    operation: str = "Infisical API request",
+) -> dict[str, Any]:
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             raw = response.read().decode("utf-8")
@@ -62,7 +66,7 @@ def _json_request(request: urllib.request.Request, timeout: int = 12) -> dict[st
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
             raise
-        raise InfisicalError(f"Infisical API returned HTTP {exc.code}.") from None
+        raise InfisicalError(f"{operation} failed (HTTP {exc.code}).") from None
     except (urllib.error.URLError, TimeoutError):
         raise InfisicalError("Could not reach Infisical.") from None
     except (json.JSONDecodeError, UnicodeDecodeError):
@@ -93,7 +97,7 @@ def _access_token() -> str:
             method="POST",
         )
         try:
-            payload = _json_request(request)
+            payload = _json_request(request, operation="Infisical Universal Auth login")
         except urllib.error.HTTPError as exc:
             # A missing/invalid auth route must become a safe integration error,
             # never an unhandled urllib exception in a FastAPI request.
@@ -131,7 +135,7 @@ def read_secret(name: str) -> str | None:
         method="GET",
     )
     try:
-        payload = _json_request(request)
+        payload = _json_request(request, operation="Infisical secret read")
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
             _SECRET_CACHE[name] = (None, time.monotonic() + 15.0)
@@ -192,7 +196,7 @@ def write_secret(name: str, value: str) -> None:
         method="PATCH" if exists else "POST",
     )
     try:
-        _json_request(request)
+        _json_request(request, operation=f"Infisical secret write ({request.get_method()})")
     except urllib.error.HTTPError as exc:
         if exc.code != 404:
             raise
