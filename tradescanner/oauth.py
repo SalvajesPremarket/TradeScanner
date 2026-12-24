@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import os
 import secrets
 import urllib.error
@@ -17,6 +18,27 @@ from .infisical_vault import write_secret
 from .schwab import _clear_token_cache
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+
+
+class _OAuthAccessLogRedactionFilter(logging.Filter):
+    """Remove OAuth query strings from Uvicorn access logs (codes and state)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
+            request_target = args[2]
+            path = request_target.split("?", 1)[0]
+            if path in {"/oauth/start", "/oauth/callback"} and "?" in request_target:
+                safe_args = list(args)
+                safe_args[2] = path + "?[REDACTED]"
+                record.args = tuple(safe_args)
+        return True
+
+
+# Uvicorn's standard access log includes the raw query string by default.
+logging.getLogger("uvicorn.access").addFilter(_OAuthAccessLogRedactionFilter())
+
 TOKEN_URL = "https://api.schwabapi.com/v1/oauth/token"
 AUTHORIZE_URL = "https://api.schwabapi.com/v1/oauth/authorize"
 
@@ -122,10 +144,12 @@ def oauth_callback(
     try:
         write_secret("SCHWAB_REFRESH_TOKEN", refresh_token)
         _clear_token_cache()
-    except InfisicalError:
+    except InfisicalError as exc:
+        # InfisicalError messages contain only safe categories/status codes, never values.
+        logger.warning("Schwab OAuth token persistence failed; reason=%s", str(exc)[:180])
         raise HTTPException(
             status_code=503,
-            detail="Schwab authorized the app, but Infisical could not securely store the token. Restart OAuth after fixing vault access.",
+            detail=f"Schwab authorized the app, but Infisical could not securely store the token ({str(exc)[:180]}). Fix vault access before retrying.",
         ) from None
 
     response = _private_html("""<!doctype html><html><head><meta charset="utf-8">
