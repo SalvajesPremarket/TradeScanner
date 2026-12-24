@@ -1,5 +1,6 @@
 import os
 import unittest
+import urllib.parse
 from unittest.mock import patch
 
 from tradescanner import infisical_vault as vault
@@ -27,7 +28,7 @@ class InfisicalVaultTests(unittest.TestCase):
         with patch.dict(os.environ, {"INFISICAL_ENVIRONMENT": ""}):
             self.assertFalse(vault.is_configured())
 
-    def test_universal_auth_uses_json_credentials_and_us_endpoint(self):
+    def test_universal_auth_uses_documented_form_credentials_and_cloud_endpoint(self):
         captured = []
 
         def fake_request(request, timeout=12, operation="Infisical API request"):
@@ -38,12 +39,12 @@ class InfisicalVaultTests(unittest.TestCase):
             self.assertEqual(vault._access_token(), "test-access-token")
 
         request = captured[0]
-        self.assertEqual(request.full_url, "https://us.infisical.com/api/v1/auth/universal-auth/login")
+        self.assertEqual(request.full_url, "https://app.infisical.com/api/v1/auth/universal-auth/login")
         self.assertEqual(request.method, "POST")
-        self.assertEqual(request.get_header("Content-type"), "application/json")
-        payload = __import__("json").loads(request.data.decode())
-        self.assertEqual(payload["clientId"], "client-id")
-        self.assertEqual(payload["clientSecret"], "client-secret")
+        self.assertEqual(request.get_header("Content-type"), "application/x-www-form-urlencoded")
+        payload = urllib.parse.parse_qs(request.data.decode())
+        self.assertEqual(payload["clientId"], ["client-id"])
+        self.assertEqual(payload["clientSecret"], ["client-secret"])
 
     def test_auth_http_404_is_wrapped_as_safe_infisical_error(self):
         error = __import__("urllib.error").error.HTTPError(
@@ -67,7 +68,7 @@ class InfisicalVaultTests(unittest.TestCase):
             headers={"Authorization": "Bearer test-access"},
             method="GET",
         )
-        self.assertTrue(request.full_url.startswith("https://us.infisical.com/api/v4/secrets/"))
+        self.assertTrue(request.full_url.startswith("https://app.infisical.com/api/v4/secrets/"))
         query = urllib.parse.parse_qs(urllib.parse.urlparse(request.full_url).query)
         self.assertEqual(query["projectId"], ["project-id"])
         self.assertEqual(query["environment"], ["prod"])
