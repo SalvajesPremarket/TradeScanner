@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
-_BASE_URL = "https://app.infisical.com"
+_BASE_URL = "https://us.infisical.com"
 _AUTH_URL = f"{_BASE_URL}/api/v1/auth/universal-auth/login"
 _SECRET_URL = f"{_BASE_URL}/api/v4/secrets"
 _LOCK = threading.Lock()
@@ -83,16 +83,15 @@ def _access_token() -> str:
         if _ACCESS_TOKEN and now < _ACCESS_TOKEN_EXPIRES:
             return _ACCESS_TOKEN
         client_id, client_secret, _, _, _ = _config()
-        # Universal Auth login endpoint accepts URL-encoded form credentials.
-        # Keep the payload encoded so the API receives both fields in its expected format.
+        # Infisical's current US cloud API expects JSON at us.infisical.com.
         request = urllib.request.Request(
             _AUTH_URL,
-            data=urllib.parse.urlencode({
+            data=json.dumps({
                 "clientId": client_id,
                 "clientSecret": client_secret,
             }).encode("utf-8"),
             headers={
-                "Content-Type": "application/x-www-form-urlencoded",
+                "Content-Type": "application/json",
                 "Accept": "application/json",
             },
             method="POST",
