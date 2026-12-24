@@ -83,15 +83,16 @@ def _access_token() -> str:
         if _ACCESS_TOKEN and now < _ACCESS_TOKEN_EXPIRES:
             return _ACCESS_TOKEN
         client_id, client_secret, _, _, _ = _config()
-        # Infisical Universal Auth requires a JSON request body.
+        # Universal Auth login endpoint accepts URL-encoded form credentials.
+        # Keep the payload encoded so the API receives both fields in its expected format.
         request = urllib.request.Request(
             _AUTH_URL,
-            data=json.dumps({
+            data=urllib.parse.urlencode({
                 "clientId": client_id,
                 "clientSecret": client_secret,
             }).encode("utf-8"),
             headers={
-                "Content-Type": "application/json",
+                "Content-Type": "application/x-www-form-urlencoded",
                 "Accept": "application/json",
             },
             method="POST",
