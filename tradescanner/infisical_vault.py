@@ -66,7 +66,30 @@ def _json_request(
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
             raise
-        raise InfisicalError(f"{operation} failed (HTTP {exc.code}).") from None
+        # Infisical returns a structured error explaining 403/401 responses.
+        # Surface only a short message/code, never the raw body or credentials.
+        safe_detail = ""
+        try:
+            error_payload = json.loads(exc.read().decode("utf-8"))
+            if isinstance(error_payload, dict):
+                candidate = error_payload.get("message") or error_payload.get("error")
+                error_code = error_payload.get("code")
+                if isinstance(candidate, str):
+                    safe_detail = candidate.strip()
+                if isinstance(error_code, str) and error_code not in safe_detail:
+                    safe_detail = f"{error_code}: {safe_detail}" if safe_detail else error_code
+        except (json.JSONDecodeError, UnicodeDecodeError, OSError):
+            pass
+        try:
+            configured = _config()
+            for sensitive in (configured[0], configured[1]):
+                if sensitive:
+                    safe_detail = safe_detail.replace(sensitive, "[REDACTED]")
+        except InfisicalError:
+            pass
+        safe_detail = " ".join(safe_detail.split())[:240]
+        suffix = f" Detail: {safe_detail}" if safe_detail else ""
+        raise InfisicalError(f"{operation} failed (HTTP {exc.code}).{suffix}") from None
     except (urllib.error.URLError, TimeoutError):
         raise InfisicalError("Could not reach Infisical.") from None
     except (json.JSONDecodeError, UnicodeDecodeError):
